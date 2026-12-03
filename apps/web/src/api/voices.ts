@@ -12,11 +12,23 @@ import type { Recording, Voice, VoiceSummary } from "./types"
  * which goes straight into the cache, so views just read `useVoice`.
  */
 
-export const queryClient = new QueryClient({
-  defaultOptions: { queries: { staleTime: 5_000 } },
-})
+export class ApiError extends Error {
+  readonly status: number
+  constructor(message: string, status: number) {
+    super(message)
+    this.status = status
+  }
+}
 
-export class ApiError extends Error {}
+export const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      staleTime: 5_000,
+      // A voice that isn't there won't appear by asking again.
+      retry: (n, e) => !(e instanceof ApiError && e.status === 404) && n < 3,
+    },
+  },
+})
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, {
@@ -29,7 +41,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   if (!res.ok) {
     const body = await res.json().catch(() => null)
     throw new ApiError(
-      body?.error?.message ?? body?.detail ?? `${res.status} ${res.statusText}`
+      body?.error?.message ?? body?.detail ?? `${res.status} ${res.statusText}`,
+      res.status
     )
   }
   return res.json()
@@ -72,12 +85,18 @@ export function useConfig() {
   })
 }
 
-/** The changes the app can make. Each resolves to the changed voice. */
+/** What a change leaves behind: the voice as it now is, or that it's gone. */
+export type Changed = Voice | { deleted: string }
+
+/** The changes the app can make. Each resolves to the changed voice, or that it's gone. */
 export const api = {
   patchVoice: (
     id: string,
     patch: { name?: string; favourite?: boolean; lang?: string }
   ) => send<Voice>("PATCH", `/api/voices/${id}`, patch),
+  /** The voice, its moods and all their audio. Apps lose it at once. */
+  deleteVoice: (id: string) =>
+    send<{ deleted: string }>("DELETE", `/api/voices/${id}`),
   /** A new, empty mood. It's the voice's newest, so its last. */
   addMood: (id: string, name: string) =>
     send<Voice>("POST", `/api/voices/${id}/moods`, { name }),
@@ -87,6 +106,9 @@ export const api = {
     mood: string,
     patch: { name?: string; clip?: string }
   ) => send<Voice>("PATCH", `/api/voices/${id}/moods/${mood}`, patch),
+  /** Not the base voice: that's the voice itself. */
+  deleteMood: (id: string, mood: string) =>
+    send<Voice>("DELETE", `/api/voices/${id}/moods/${mood}`),
   /** A round of takes. Without `voice`, it starts a new designed voice. */
   addRound: (round: {
     voice?: string
@@ -118,21 +140,25 @@ export const api = {
   },
   retryRecording: (id: string) =>
     send<Voice>("POST", `/api/recordings/${id}/retry`),
+  /** An unpublished voice's last recording takes the voice with it. */
   removeRecording: (id: string) =>
-    send<Voice>("DELETE", `/api/recordings/${id}`),
+    send<Changed>("DELETE", `/api/recordings/${id}`),
 }
 
 /**
- * Run one of `api`'s changes: the voice it returns replaces the cached one,
- * and the library list refreshes. A failure shows in the app shell's error
- * bar (see `useLastError`).
+ * Run one of `api`'s changes: the voice it returns replaces the cached one
+ * (or leaves the cache, if it's gone), and the library list refreshes. A
+ * failure shows in the app shell's error bar. `T` is `Changed` for changes
+ * that can remove the voice.
  */
-export function useChange() {
+export function useChange<T extends Changed = Voice>() {
   const client = useQueryClient()
-  return useMutation({
-    mutationFn: (change: () => Promise<Voice>) => change(),
-    onSuccess: (voice) => {
-      client.setQueryData(["voice", voice.id], voice)
+  return useMutation<T, Error, () => Promise<T>>({
+    mutationFn: (change) => change(),
+    onSuccess: (changed) => {
+      if ("deleted" in changed)
+        client.removeQueries({ queryKey: ["voice", changed.deleted] })
+      else client.setQueryData(["voice", changed.id], changed)
       void client.invalidateQueries({ queryKey: ["voices"] })
     },
   })

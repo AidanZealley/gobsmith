@@ -1,5 +1,5 @@
 import * as React from "react"
-import { Mic, ScrollText, TriangleAlert, Upload } from "lucide-react"
+import { Mic, ScrollText, Trash2, TriangleAlert, Upload } from "lucide-react"
 import { cn } from "cn"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -11,11 +11,18 @@ import {
 } from "@/components/ui/popover"
 import { Spinner } from "@/components/ui/spinner"
 import { audioSrc, baseOf, type Recording, type Voice } from "@/api/types"
-import { api, useChange } from "@/api/voices"
+import { api, useChange, type Changed } from "@/api/voices"
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
+import { go } from "@/lib/route"
 import { PlayButton } from "@/components/player"
 import { SimilarityBadge, UseButton } from "@/components/shared"
 import { MoodPicker } from "./composer"
-import { NewMoodDialog, VoiceName } from "./forge"
+import { VoiceName } from "./forge"
+import { NewMoodDialog, VoiceMenu } from "./voice-menu"
 import {
   RecordBar,
   Script,
@@ -32,18 +39,17 @@ import {
  */
 export function RecordingEditor({
   voice,
-  mood: initialMood = "base",
-  addingMood = false,
+  mood,
+  onMood,
 }: {
   voice: Voice
-  mood?: string
-  addingMood?: boolean
+  /** The mood being worked on (the page's, so it's in the URL). */
+  mood: string
+  onMood: (id: string) => void
 }) {
   const change = useChange()
-  const [moodId, setMoodId] = React.useState(
-    voice.moods.some((m) => m.id === initialMood) ? initialMood : "base"
-  )
-  const [naming, setNaming] = React.useState(addingMood)
+  const moodId = voice.moods.some((m) => m.id === mood) ? mood : "base"
+  const [naming, setNaming] = React.useState(false)
   const [recording, setRecording] = React.useState(false)
   const recordings = voice.recordings.filter((r) => r.mood === moodId)
 
@@ -86,6 +92,7 @@ export function RecordingEditor({
             change.mutate(() => api.patchVoice(voice.id, { name }))
           }
         />
+        <VoiceMenu voice={voice} />
       </header>
 
       <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-14 pt-10 pb-12">
@@ -124,7 +131,7 @@ export function RecordingEditor({
               voice={voice}
               moodId={moodId}
               onMood={(id) => {
-                setMoodId(id)
+                onMood(id)
                 setRecording(false)
               }}
               onNewMood={() => setNaming(true)}
@@ -159,17 +166,13 @@ export function RecordingEditor({
       </div>
 
       <NewMoodDialog
+        voice={voice}
         open={naming}
         onOpenChange={setNaming}
-        onCreate={(name) =>
-          change.mutate(() => api.addMood(voice.id, name), {
-            onSuccess: (v) => {
-              setMoodId(v.moods.at(-1)!.id)
-              setRecording(false)
-              setNaming(false)
-            },
-          })
-        }
+        onCreated={(m) => {
+          onMood(m.id)
+          setRecording(false)
+        }}
       />
     </div>
   )
@@ -186,8 +189,13 @@ function RecordingView({
   recording: Recording
 }) {
   const change = useChange()
+  const remove = useChange<Changed>()
   const mood = voice.moods.find((m) => m.id === moodId)!
   const clips = r.sentences.filter((s) => s.usable)
+  // A sentence of it is a mood's clip: the server won't remove it.
+  const inUse = voice.moods.some((m) =>
+    r.sentences.some((s) => s.id === m.clip)
+  )
   return (
     <section className="flex flex-col gap-4">
       <div className="flex flex-row items-center gap-3">
@@ -196,6 +204,33 @@ function RecordingView({
         </Badge>
         <span className="font-medium">{r.name}</span>
         <span className="text-sm text-muted-foreground">{sourceLabel(r)}</span>
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                className="ml-auto text-muted-foreground"
+                aria-label={`Remove ${r.name}`}
+                disabled={inUse || remove.isPending}
+                onClick={() =>
+                  remove.mutate(() => api.removeRecording(r.id), {
+                    // It was an unpublished voice's last recording.
+                    onSuccess: (c) =>
+                      "deleted" in c && go({ name: "home" }, { replace: true }),
+                  })
+                }
+              />
+            }
+          >
+            <Trash2 />
+          </TooltipTrigger>
+          <TooltipContent>
+            {inUse
+              ? "A mood uses a sentence from it. Choose another clip first."
+              : "Remove this recording and its sentences"}
+          </TooltipContent>
+        </Tooltip>
       </div>
       <Card className="gap-0 divide-y bg-background py-0">
         {r.status === "pending" ? (

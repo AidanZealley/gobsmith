@@ -1,9 +1,10 @@
 import * as React from "react"
 import { AudioLines, Mic, Trash2, TriangleAlert, Upload } from "lucide-react"
 import type { Voice } from "@/api/types"
-import { api, useChange } from "@/api/voices"
+import { api, useChange, type Changed } from "@/api/voices"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
+import { VoiceName } from "./forge"
 import { RecordBar, Script, canRecord, clock, useFilePicker } from "./recorder"
 
 /**
@@ -14,14 +15,20 @@ import { RecordBar, Script, canRecord, clock, useFilePicker } from "./recorder"
 export function NewRecording({
   voice,
   onCreated,
+  onGone,
   onContinue,
 }: {
   /** Undefined until the first recording creates it. */
   voice: Voice | undefined
   onCreated: (id: string) => void
+  /** Its last recording was removed, and the voice with it. */
+  onGone: () => void
   onContinue: (id: string) => void
 }) {
   const change = useChange()
+  const remove = useChange<Changed>()
+  // The name, until the first recording creates the voice with it.
+  const [newName, setNewName] = React.useState("")
   const recordings = voice?.recordings.filter((r) => r.mood === "base") ?? []
   const [recording, setRecording] = React.useState(false)
   // Uploads go one after another, so a new voice is created only once.
@@ -33,7 +40,13 @@ export function NewRecording({
     for (const f of files) {
       const v = await change
         .mutateAsync(() =>
-          api.addRecording({ voice: id, mood: "base", source, ...f })
+          api.addRecording({
+            voice: id,
+            name: newName,
+            mood: "base",
+            source,
+            ...f,
+          })
         )
         .catch(() => null)
       if (!v) return
@@ -52,9 +65,14 @@ export function NewRecording({
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-6">
       <header className="flex flex-row items-center gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight">
-          New recorded voice
-        </h1>
+        <VoiceName
+          name={voice?.name ?? newName}
+          onSave={(name) =>
+            voice
+              ? change.mutate(() => api.patchVoice(voice.id, { name }))
+              : setNewName(name)
+          }
+        />
       </header>
 
       <div className="grid gap-3 rounded-2xl bg-muted/50 p-3 md:grid-cols-2">
@@ -156,7 +174,12 @@ export function NewRecording({
                   size="icon-sm"
                   variant="ghost"
                   aria-label="Remove"
-                  onClick={() => change.mutate(() => api.removeRecording(r.id))}
+                  disabled={remove.isPending}
+                  onClick={() =>
+                    remove.mutate(() => api.removeRecording(r.id), {
+                      onSuccess: (c) => "deleted" in c && onGone(),
+                    })
+                  }
                 >
                   <Trash2 />
                 </Button>

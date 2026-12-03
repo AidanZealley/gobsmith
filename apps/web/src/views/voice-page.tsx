@@ -1,3 +1,4 @@
+import * as React from "react"
 import { Pencil, Plus } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -5,6 +6,7 @@ import { baseOf, needsRecast, type Voice } from "@/api/types"
 import { Monogram, RecastBadge, SourceBadge } from "@/components/shared"
 import { UseItDialog } from "./use-it"
 import { useLine } from "./voice-kit"
+import { MoodMenu, NewMoodDialog, VoiceMenu } from "./voice-menu"
 import { PlayerBar, PlayerPanel } from "./voice-player"
 
 /**
@@ -16,15 +18,14 @@ import { PlayerBar, PlayerPanel } from "./voice-player"
 export function VoicePage({
   voice,
   edit,
-  addMood,
 }: {
   voice: Voice
   /** Open the editor, on one mood or the base voice. */
   edit: (moodId?: string) => void
-  /** Add a mood in the voice's editor. */
-  addMood: () => void
 }) {
   const line = useLine(voice)
+  // Add mood names it here, then opens the editor on it.
+  const [naming, setNaming] = React.useState(false)
   const base = baseOf(voice)
   const moods = voice.moods.filter((m) => m.id !== "base")
   // Recorded: the recording the base clip was cut from.
@@ -40,6 +41,7 @@ export function VoicePage({
             <Pencil /> Edit
           </Button>
           <UseItDialog voice={voice} mood={base} />
+          <VoiceMenu voice={voice} />
         </div>
       </div>
 
@@ -106,14 +108,16 @@ export function VoicePage({
                   </h3>
                   {needsRecast(voice, m) && <RecastBadge />}
                   {!m.clip && <Badge variant="secondary">Draft</Badge>}
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="ml-auto"
-                    onClick={() => edit(m.id)}
-                  >
-                    <Pencil /> Edit
-                  </Button>
+                  <span className="ml-auto flex flex-row items-center gap-1">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => edit(m.id)}
+                    >
+                      <Pencil /> Edit
+                    </Button>
+                    <MoodMenu voice={voice} mood={m} />
+                  </span>
                 </div>
                 <p className="text-lg leading-relaxed text-pretty text-muted-foreground sm:text-xl">
                   {!m.clip
@@ -128,10 +132,16 @@ export function VoicePage({
               variant="outline"
               size="lg"
               className="self-start px-6"
-              onClick={addMood}
+              onClick={() => setNaming(true)}
             >
               <Plus /> Add mood
             </Button>
+            <NewMoodDialog
+              voice={voice}
+              open={naming}
+              onOpenChange={setNaming}
+              onCreated={(m) => edit(m.id)}
+            />
           </section>
         </div>
 

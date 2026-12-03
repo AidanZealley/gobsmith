@@ -10,20 +10,12 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
-import {
   Empty,
   EmptyContent,
   EmptyDescription,
   EmptyHeader,
   EmptyTitle,
 } from "@/components/ui/empty"
-import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
 import {
   Tooltip,
@@ -44,6 +36,7 @@ import { PlayButton, Waveform } from "@/components/player"
 import { SimilarityBadge, UseButton } from "@/components/shared"
 import { Composer, type Draft } from "./composer"
 import { SAMPLE_TEXT } from "./voice-kit"
+import { NewMoodDialog, VoiceMenu } from "./voice-menu"
 
 /**
  * Making and editing a voice. Each mood has a history of rounds: a prompt
@@ -53,28 +46,26 @@ import { SAMPLE_TEXT } from "./voice-kit"
  */
 export function Forge({
   voice,
+  mood: moodId,
+  onMood,
   onCreated,
   record,
-  mood: initialMood = "base",
-  addingMood = false,
 }: {
   /** Undefined for a new voice. */
   voice: Voice | undefined
+  /** The mood being worked on (the page's, so it's in the URL). */
+  mood: string
+  onMood: (id: string) => void
   /** The first send made the voice. */
   onCreated: (id: string) => void
   record: () => void
-  /** The mood to open on. */
-  mood?: string
-  /** Open straight on naming a new mood, as the voice page's Add mood does. */
-  addingMood?: boolean
 }) {
   const change = useChange()
   const [newName, setNewName] = React.useState("")
   const shown = voice ?? newVoice(newName)
-  const [moodId, setMoodId] = React.useState(initialMood)
   const mood = shown.moods.find((m) => m.id === moodId) ?? baseOf(shown)
   const rounds = shown.rounds.filter((r) => r.mood === mood.id)
-  const [naming, setNaming] = React.useState(addingMood)
+  const [naming, setNaming] = React.useState(false)
   const textarea = React.useRef<HTMLTextAreaElement>(null)
 
   /** A mood starts from its clip's prompt, else its latest round's, else the base voice's. */
@@ -96,10 +87,10 @@ export function Forge({
   // Open on the latest round, as a chat would.
   React.useEffect(() => {
     window.scrollTo({ top: document.body.scrollHeight })
-  }, [moodId])
+  }, [mood.id])
 
   const switchMood = (m: Mood) => {
-    setMoodId(m.id)
+    onMood(m.id)
     setDraft((d) => ({ ...d, text: startFrom(m), from: null }))
   }
 
@@ -140,6 +131,7 @@ export function Forge({
               : setNewName(name)
           }
         />
+        {voice && <VoiceMenu voice={voice} />}
       </header>
 
       <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-14 pt-10 pb-12">
@@ -207,16 +199,10 @@ export function Forge({
 
       {voice && (
         <NewMoodDialog
+          voice={voice}
           open={naming}
           onOpenChange={setNaming}
-          onCreate={(name) =>
-            change.mutate(() => api.addMood(voice.id, name), {
-              onSuccess: (v) => {
-                switchMood(v.moods.at(-1)!)
-                setNaming(false)
-              },
-            })
-          }
+          onCreated={switchMood}
         />
       )}
     </div>
@@ -440,54 +426,5 @@ function TakeRow({
       </Tooltip>
       <UseButton active={active} mood={mood} onUse={onUse} />
     </div>
-  )
-}
-
-export function NewMoodDialog({
-  open,
-  onOpenChange,
-  onCreate,
-}: {
-  open: boolean
-  onOpenChange: (open: boolean) => void
-  onCreate: (name: string) => void
-}) {
-  const [name, setName] = React.useState("")
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={(o) => {
-        onOpenChange(o)
-        if (o) setName("")
-      }}
-    >
-      <DialogContent className="sm:max-w-sm">
-        <form
-          className="flex flex-col gap-4"
-          onSubmit={(e) => {
-            e.preventDefault()
-            if (!name.trim()) return
-            onCreate(name.trim())
-            setName("")
-          }}
-        >
-          <DialogHeader>
-            <DialogTitle>New mood</DialogTitle>
-          </DialogHeader>
-          <Input
-            autoFocus
-            aria-label="Mood name"
-            placeholder="Worried"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-          />
-          <DialogFooter>
-            <Button type="submit" disabled={!name.trim()}>
-              Create
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
   )
 }

@@ -1,7 +1,7 @@
-import * as React from "react"
 import { isPublished } from "@/api/types"
 import { useVoice } from "@/api/voices"
 import { Spinner } from "@/components/ui/spinner"
+import { go, usePage } from "@/lib/route"
 import { AppShell, type Crumb } from "./app-shell"
 import { Forge } from "./forge"
 import { MouthsGallery } from "./mouths-gallery"
@@ -11,32 +11,17 @@ import { VoicePage } from "./voice-page"
 import { VoicesList } from "./voices-list"
 
 /**
- * Editing a voice, or making one. A new voice has no id until its first
- * round or recording creates it on the server; then the page gets the id.
- */
-type Edit = { id?: string; mood?: string; addingMood?: boolean }
-
-type Page =
-  | { name: "home" }
-  | { name: "voice"; id: string }
-  | ({ name: "edit" } & Edit)
-  | { name: "new-recording"; id?: string }
-
-/**
  * The voice library: the home screen is your cast of voices, each voice has a
  * page, and each kind of voice has its editor, which is also where it's made.
- * The page is the one value everything here follows, the breadcrumb included.
+ * The page comes from the URL (see `@/lib/route`), and everything here
+ * follows it, the breadcrumb included.
  */
 export function Library() {
-  const [page, setPage] = React.useState<Page>({ name: "home" })
+  const page = usePage()
   const query = useVoice(page.name === "home" ? undefined : page.id)
   const voice = query.data
   // A review sheet for the logo's mouths, outside the app's pages.
   const gallery = window.location.hash === "#mouths"
-  const go = (p: Page) => {
-    setPage(p)
-    window.scrollTo(0, 0)
-  }
 
   const home = () => go({ name: "home" })
   const voices: Crumb = { label: "Voices", go: home }
@@ -83,9 +68,6 @@ export function Library() {
               key={voice.id}
               voice={voice}
               edit={(mood) => go({ name: "edit", id: voice.id, mood })}
-              addMood={() =>
-                go({ name: "edit", id: voice.id, addingMood: true })
-              }
             />
           )}
           {/* One place for both editors, so a new voice keeps its editor (and
@@ -94,24 +76,31 @@ export function Library() {
             ((voice?.kind ?? "designed") === "designed" ? (
               <Forge
                 voice={voice}
-                mood={page.mood}
-                addingMood={page.addingMood}
-                onCreated={(id) => setPage({ name: "edit", id })}
+                mood={page.mood ?? "base"}
+                onMood={(mood) =>
+                  go({ name: "edit", id: page.id, mood }, { replace: true })
+                }
+                onCreated={(id) => go({ name: "edit", id }, { replace: true })}
                 record={() => go({ name: "new-recording" })}
               />
             ) : (
               voice && (
                 <RecordingEditor
                   voice={voice}
-                  mood={page.mood}
-                  addingMood={page.addingMood}
+                  mood={page.mood ?? "base"}
+                  onMood={(mood) =>
+                    go({ name: "edit", id: voice.id, mood }, { replace: true })
+                  }
                 />
               )
             ))}
           {page.name === "new-recording" && (
             <NewRecording
               voice={voice}
-              onCreated={(id) => setPage({ name: "new-recording", id })}
+              onCreated={(id) =>
+                go({ name: "new-recording", id }, { replace: true })
+              }
+              onGone={() => go({ name: "new-recording" }, { replace: true })}
               onContinue={(id) => go({ name: "edit", id })}
             />
           )}
@@ -124,7 +113,11 @@ export function Library() {
 function Loading({ failed }: { failed: boolean }) {
   return (
     <div className="grid place-items-center py-24 text-muted-foreground">
-      {failed ? "Couldn't load this voice." : <Spinner />}
+      {failed ? (
+        "This voice doesn't exist, or couldn't be loaded."
+      ) : (
+        <Spinner />
+      )}
     </div>
   )
 }

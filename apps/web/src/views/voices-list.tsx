@@ -3,7 +3,6 @@ import {
   ArrowDownWideNarrow,
   Heart,
   Code2,
-  EllipsisVertical,
   ListFilter,
   Pause,
   Pencil,
@@ -21,7 +20,6 @@ import {
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
@@ -32,11 +30,12 @@ import {
   isPublished,
   type VoiceSummary as Voice,
 } from "@/api/types"
-import { api, useChange, useVoices } from "@/api/voices"
+import { useVoices } from "@/api/voices"
 import { Badge } from "@/components/ui/badge"
 import { useClip } from "@/components/player"
 import { Monogram, SourceBadge } from "@/components/shared"
 import { UseItDialog } from "./use-it"
+import { VoiceMenu } from "./voice-menu"
 
 /**
  * The voice library's home: all voices or just favourites, a search with
@@ -225,7 +224,6 @@ function VoiceTile({
   open: () => void
   edit: () => void
 }) {
-  const change = useChange()
   const published = isPublished(voice)
   const base = baseOf(voice)
   const clip = useClip(base.clip ? audioSrc(base.clip) : "")
@@ -322,42 +320,17 @@ function VoiceTile({
         >
           {clip.playing ? <Pause /> : <Play />}
         </Button>
-        <DropdownMenu open={menu} onOpenChange={setMenu}>
-          <DropdownMenuTrigger
-            render={
-              <Button
-                size="icon"
-                variant="ghost"
-                className="text-muted-foreground"
-                aria-label={`More for ${voice.name}`}
-              >
-                <EllipsisVertical />
-              </Button>
-            }
-          />
-          <DropdownMenuContent align="end" className="w-48">
-            <DropdownMenuItem onClick={edit}>
-              <Pencil /> Edit
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              disabled={!published}
-              onClick={() => setUsing(true)}
-            >
-              <Code2 /> Use
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem
-              onClick={() =>
-                change.mutate(() =>
-                  api.patchVoice(voice.id, { favourite: !voice.favourite })
-                )
-              }
-            >
-              <Heart className={cn(voice.favourite && "fill-current")} />
-              {voice.favourite ? "Remove from favourites" : "Add to favourites"}
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <VoiceMenu voice={voice} open={menu} onOpenChange={setMenu}>
+          <DropdownMenuItem onClick={edit}>
+            <Pencil /> Edit
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            disabled={!published}
+            onClick={() => setUsing(true)}
+          >
+            <Code2 /> Use
+          </DropdownMenuItem>
+        </VoiceMenu>
       </div>
 
       {published && (
