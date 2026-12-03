@@ -27,3 +27,7 @@ dist-ssr
 .venv
 __pycache__
 *.pyc
+
+# Local only: the mocks' sample audio and the design handoff notes
+apps/web/public/audio/
+HANDOFF.md
