@@ -130,6 +130,32 @@ class Recorded(unittest.TestCase):
         self.assertEqual(v["moods"][0]["text"], "It is ten degrees in Leicester.")
         self.assertEqual(api.delete(f"/api/recordings/{rec['id']}").status_code, 400)  # in use
 
+    def test_removing_a_drafts_last_recording_removes_the_voice(self):
+        v = self.upload(name="Gone")
+        first = v["recordings"][0]["id"]
+        v = self.upload(voice=v["id"])
+        second = v["recordings"][1]["id"]
+        self.assertEqual(len(api.delete(f"/api/recordings/{first}").json()["recordings"]), 1)
+        self.assertEqual(api.delete(f"/api/recordings/{second}").json(), {"deleted": v["id"]})
+        self.assertEqual(api.get(f"/api/voices/{v['id']}").status_code, 404)
+
+    def test_a_published_voice_keeps_going_without_spare_recordings(self):
+        v = self.upload()
+        usable = [s for s in v["recordings"][0]["sentences"] if s["usable"]][0]
+        api.patch(f"/api/voices/{v['id']}/moods/base", json={"clip": usable["id"]})
+        api.post(f"/api/voices/{v['id']}/moods", json={"name": "Shouting"})
+        v = self.upload(voice=v["id"], mood="shouting")
+        r = api.delete(f"/api/recordings/{v['recordings'][1]['id']}").json()
+        self.assertEqual(r["id"], v["id"])
+
+    def test_work_finishing_after_a_delete_leaves_no_audio(self):
+        v = design()
+        take = v["rounds"][0]["takes"][0]["id"]
+        api.delete(f"/api/voices/{v['id']}")
+        sf.write(store.audio(take), np.zeros(SR, np.float32), SR)  # the GPU was still making it
+        store.finish_take(take, 1.0, None)
+        self.assertFalse(store.audio(take).exists())
+
     def test_designed_and_recorded_stay_apart(self):
         v = design()
         r = api.post("/api/recordings", data={"voice": v["id"]}, files={"file": ("a.wav", self.wav(), "audio/wav")})

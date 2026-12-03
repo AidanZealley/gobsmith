@@ -375,8 +375,10 @@ def take_job(id):
 
 def finish_take(id, seconds, similarity):
     with tx() as db:
-        db.execute("UPDATE takes SET status = 'ready', seconds = ?, similarity = ? WHERE id = ?",
-                   (seconds, similarity, id))
+        kept = db.execute("UPDATE takes SET status = 'ready', seconds = ?, similarity = ? WHERE id = ?",
+                          (seconds, similarity, id)).rowcount
+    if not kept:  # its voice or mood was deleted while the GPU worked on it
+        _unlink([id])
 
 
 def retry(table, id):
@@ -428,17 +430,22 @@ def recording_job(id):
 def finish_recording(id, sentences):
     """Store a recording's sentences (dicts with id, text, start, end, usable, similarity) and mark it ready."""
     with tx() as db:
-        old = [r[0] for r in db.execute("SELECT id FROM sentences WHERE recording = ? AND usable", (id,))]
-        db.execute("DELETE FROM sentences WHERE recording = ?", (id,))
-        db.executemany("INSERT INTO sentences (id, recording, idx, text, start, end, usable, similarity) "
-                       "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                       [(s["id"], id, i, s["text"], s["start"], s["end"], int(s["usable"]), s["similarity"])
-                        for i, s in enumerate(sentences)])
-        db.execute("UPDATE recordings SET status = 'ready' WHERE id = ?", (id,))
-    _unlink(old)
+        if not db.execute("SELECT 1 FROM recordings WHERE id = ?", (id,)).fetchone():
+            stale = [s["id"] for s in sentences if s["usable"]]  # deleted while the GPU worked on it
+        else:
+            stale = [r[0] for r in db.execute("SELECT id FROM sentences WHERE recording = ? AND usable", (id,))]
+            db.execute("DELETE FROM sentences WHERE recording = ?", (id,))
+            db.executemany("INSERT INTO sentences (id, recording, idx, text, start, end, usable, similarity) "
+                           "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                           [(s["id"], id, i, s["text"], s["start"], s["end"], int(s["usable"]), s["similarity"])
+                            for i, s in enumerate(sentences)])
+            db.execute("UPDATE recordings SET status = 'ready' WHERE id = ?", (id,))
+    _unlink(stale)
 
 
 def delete_recording(id):
+    """Remove a recording. Returns (voice id, whether the voice went too): an unpublished voice with no recordings left
+    would be an empty draft, and there are none of those."""
     with tx() as db:
         r = db.execute("SELECT voice FROM recordings WHERE id = ?", (id,)).fetchone()
         if not r:
@@ -448,8 +455,13 @@ def delete_recording(id):
             raise Invalid("A mood uses a sentence from this recording. Choose another clip first.")
         files = [id] + [s[0] for s in db.execute("SELECT id FROM sentences WHERE recording = ? AND usable", (id,))]
         db.execute("DELETE FROM recordings WHERE id = ?", (id,))
+        voice = r["voice"]
+        empty = not base_clip(db, voice)[0] and not db.execute("SELECT 1 FROM recordings WHERE voice = ?",
+                                                                (voice,)).fetchone()
+        if empty:
+            db.execute("DELETE FROM voices WHERE id = ?", (voice,))
     _unlink(files)
-    return r["voice"]
+    return voice, empty
 
 
 def _voice_kind(db, id):

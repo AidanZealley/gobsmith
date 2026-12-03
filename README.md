@@ -56,7 +56,7 @@ audio/<id>.wav     every take, recording and cut sentence, named by its id; a fi
 - Designed voices get takes from **rounds**: a prompt and a line sent for one mood, making three takes (one if the seed is pinned).
 - Recorded voices get them from **recordings**: Whisper transcribes them and they're cut into sentences; the 5–15 s ones can be used.
 - Takes and recordings are `pending` while the GPU works on them, then `ready` or `failed`. A restart marks unfinished work failed; the app offers to retry it.
-- A voice is created by its first round or recording, so there are no empty drafts.
+- A voice is created by its first round or recording, so there are no empty drafts. Removing an unpublished voice's last recording removes the voice too.
 
 The creator API (`/api`, used by the app):
 
@@ -68,7 +68,7 @@ The creator API (`/api`, used by the app):
 | `POST /api/rounds` | a round of takes; without `voice`, it creates a designed voice |
 | `POST /api/rounds/{id}/takes`, `POST /api/takes/{id}/retry` | three more takes; retry a failed one |
 | `POST /api/recordings` (multipart) | a recording; without `voice`, it creates a recorded voice |
-| `POST /api/recordings/{id}/retry`, `DELETE /api/recordings/{id}` | |
+| `POST /api/recordings/{id}/retry`, `DELETE /api/recordings/{id}` | the delete returns `{"deleted": <voice>}` if it removed the voice |
 | `POST /api/speech` | the same as `/v1/audio/speech`, without the key |
 | `GET /api/config` | `{apiKeyRequired, langs}` |
 | `/files/<id>.wav` | audio |

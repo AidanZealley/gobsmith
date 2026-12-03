@@ -165,7 +165,9 @@ def retry_recording(id: str):
 
 @app.delete("/api/recordings/{id}")
 def delete_recording(id: str):
-    return store.voice(store.delete_recording(id))
+    """The voice as it now is, or `{"deleted": <voice id>}` when this was an unpublished voice's last recording."""
+    voice, gone = store.delete_recording(id)
+    return {"deleted": voice} if gone else store.voice(voice)
 
 
 # ---------- speech, for apps and the app's own player ----------
