@@ -1,5 +1,5 @@
 import * as React from "react"
-import { ArrowLeft, Mic, ScrollText, Upload } from "lucide-react"
+import { Mic, ScrollText, Upload } from "lucide-react"
 import { cn } from "cn"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -25,12 +25,10 @@ import { RecordBar, Script, clock, sourceLabel } from "./recorder"
  */
 export function RecordingEditor({
   voiceId,
-  back,
   mood: initialMood = "base",
   addingMood = false,
 }: {
   voiceId: string
-  back: () => void
   mood?: string
   addingMood?: boolean
 }) {
@@ -53,11 +51,10 @@ export function RecordingEditor({
   }
 
   return (
-    <div className="mx-auto flex max-w-3xl flex-col">
+    // Fills the window below the header, with the page's bottom padding
+    // taken back, so the composer sits at the bottom even with no history.
+    <div className="mx-auto -mb-6 flex min-h-[calc(100svh-5rem)] max-w-3xl flex-col md:-mb-10 md:min-h-[calc(100svh-6rem)]">
       <header className="mx-auto flex w-full max-w-2xl flex-row items-center gap-3">
-        <Button variant="ghost" size="icon-sm" aria-label="Back" onClick={back}>
-          <ArrowLeft />
-        </Button>
         <input
           aria-label="Voice name"
           value={voice.name}
@@ -67,9 +64,9 @@ export function RecordingEditor({
         />
       </header>
 
-      <div className="mx-auto flex w-full max-w-2xl flex-col gap-14 pt-10 pb-12">
+      <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-14 pt-10 pb-12">
         {recordings.length === 0 && (
-          <p className="py-16 text-center text-muted-foreground">
+          <p className="px-6 py-16 text-center text-muted-foreground">
             Record or upload {voice.name || "this voice"} speaking the way this
             mood sounds.
           </p>
