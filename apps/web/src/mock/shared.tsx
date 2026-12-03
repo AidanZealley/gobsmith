@@ -1,4 +1,4 @@
-import { Check, FileAudio, Moon, RotateCcw, Sparkles, Sun } from "lucide-react"
+import { Check, FileAudio, RotateCcw, Sparkles } from "lucide-react"
 import { cn } from "cn"
 import { useTheme } from "@/components/theme-provider"
 import {
@@ -12,6 +12,10 @@ import { DIFFERENT_PERSON, SAME_PERSON, type Voice } from "./data"
 import { MouthDoodle, useTalk } from "./mouths"
 
 /** The doodled mouth and the name. Hovering it makes the mouth talk. */
+/**
+ * The doodled mouth and the name. Hovering it makes the mouth talk. In a
+ * collapsed sidebar only the mouth shows.
+ */
 export function Logo() {
   const talk = useTalk()
   return (
@@ -20,28 +24,22 @@ export function Logo() {
       onPointerEnter={talk.start}
       onPointerLeave={talk.stop}
     >
-      <MouthDoodle index={talk.mouth} className="h-6 w-[2.2rem]" />
-      <span className="-mt-0.5 text-lg font-semibold tracking-tight">gobsmith</span>
+      <MouthDoodle index={talk.mouth} className="h-6 w-[2.2rem] shrink-0" />
+      <span className="-mt-0.5 text-lg font-semibold tracking-tight group-data-[collapsible=icon]:hidden">
+        gobsmith
+      </span>
     </span>
   )
 }
 
-export function ThemeToggle() {
+/** Light or dark, as shown, and a switch to the other. */
+export function useColorMode() {
   const { theme, setTheme } = useTheme()
   const dark =
     theme === "dark" ||
     (theme === "system" &&
       window.matchMedia("(prefers-color-scheme: dark)").matches)
-  return (
-    <Button
-      variant="ghost"
-      size="icon-sm"
-      aria-label="Toggle theme"
-      onClick={() => setTheme(dark ? "light" : "dark")}
-    >
-      {dark ? <Sun /> : <Moon />}
-    </Button>
-  )
+  return { dark, toggle: () => setTheme(dark ? "light" : "dark") }
 }
 
 /** Same person or not, using the calibrated thresholds from the research. */

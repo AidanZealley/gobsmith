@@ -1,6 +1,6 @@
 import * as React from "react"
-import { Logo, ThemeToggle } from "@/mock/shared"
 import { useStudio } from "@/mock/studio"
+import { AppShell, type Crumb } from "./app-shell"
 import { Forge } from "./forge"
 import { NewRecording } from "./new-recording"
 import { RecordingEditor } from "./recording-editor"
@@ -17,6 +17,7 @@ type Page =
 /**
  * The voice library: the home screen is your cast of voices, each voice has a
  * page, and each kind of voice has its editor, which is also where it's made.
+ * The page is the one value everything here follows, the breadcrumb included.
  */
 export function Library() {
   const studio = useStudio()
@@ -27,77 +28,71 @@ export function Library() {
     setPage(p)
     window.scrollTo(0, 0)
   }
-  /** Leave an editor: to the voice's page, or home if it's still a draft. */
-  const leave = (id: string) =>
-    go(
-      studio.voices.some((v) => v.id === id)
-        ? { name: "voice", id }
-        : { name: "home" }
-    )
+
+  const home = () => go({ name: "home" })
+  const voices: Crumb = { label: "Voices", go: home }
+  const name = (id: string) => studio.voice(id)?.name || "New voice"
+  const crumbs: Crumb[] =
+    page.name === "home"
+      ? [{ label: "Voices" }]
+      : page.name === "voice"
+        ? [voices, { label: name(page.id) }]
+        : page.name === "new-recording"
+          ? [voices, { label: "New recorded voice" }]
+          : studio.voices.some((v) => v.id === page.id)
+            ? [
+                voices,
+                {
+                  label: name(page.id),
+                  go: () => go({ name: "voice", id: page.id }),
+                },
+                { label: "Edit" },
+              ]
+            : [voices, { label: "New voice" }]
 
   return (
-    <div className="min-h-svh bg-[radial-gradient(var(--border)_1px,transparent_1px)] [background-size:16px_16px]">
-      <AppBar home={() => go({ name: "home" })} />
-      <div className="mx-auto max-w-6xl px-4 py-6 md:py-10">
-        {gallery && <MouthsGallery />}
-        {!gallery && page.name === "home" && (
-          <VoicesList
-            open={(id) => go({ name: "voice", id })}
-            create={() =>
-              go({ name: "edit", id: studio.createDraft("designed") })
+    <AppShell crumbs={crumbs} home={home}>
+      {gallery && <MouthsGallery />}
+      {!gallery && page.name === "home" && (
+        <VoicesList
+          open={(id) => go({ name: "voice", id })}
+          create={() =>
+            go({ name: "edit", id: studio.createDraft("designed") })
+          }
+        />
+      )}
+      {page.name === "voice" && (
+        <VoiceRoute key={page.id} id={page.id} go={go} />
+      )}
+      {page.name === "edit" &&
+        (studio.voice(page.id)!.source.kind === "designed" ? (
+          <Forge
+            key={page.id}
+            voiceId={page.id}
+            mood={page.mood}
+            addingMood={page.addingMood}
+            record={() =>
+              go({
+                name: "new-recording",
+                id: studio.createDraft("recorded"),
+              })
             }
           />
-        )}
-        {page.name === "voice" && (
-          <VoiceRoute key={page.id} id={page.id} go={go} />
-        )}
-        {page.name === "edit" &&
-          (studio.voice(page.id)!.source.kind === "designed" ? (
-            <Forge
-              key={page.id}
-              voiceId={page.id}
-              mood={page.mood}
-              addingMood={page.addingMood}
-              back={() => leave(page.id)}
-              record={() =>
-                go({
-                  name: "new-recording",
-                  id: studio.createDraft("recorded"),
-                })
-              }
-            />
-          ) : (
-            <RecordingEditor
-              key={page.id}
-              voiceId={page.id}
-              mood={page.mood}
-              addingMood={page.addingMood}
-              back={() => leave(page.id)}
-            />
-          ))}
-        {page.name === "new-recording" && (
-          <NewRecording
+        ) : (
+          <RecordingEditor
+            key={page.id}
             voiceId={page.id}
-            back={() => go({ name: "home" })}
-            onContinue={() => go({ name: "edit", id: page.id })}
+            mood={page.mood}
+            addingMood={page.addingMood}
           />
-        )}
-      </div>
-    </div>
-  )
-}
-
-/** The same on every page: the logo home, and the theme toggle. */
-function AppBar({ home }: { home: () => void }) {
-  return (
-    <header className="sticky top-0 z-10 border-b bg-background/85 backdrop-blur">
-      <div className="mx-auto flex h-14 max-w-6xl flex-row items-center justify-between gap-3 px-4">
-        <button onClick={home} aria-label="Voices">
-          <Logo />
-        </button>
-        <ThemeToggle />
-      </div>
-    </header>
+        ))}
+      {page.name === "new-recording" && (
+        <NewRecording
+          voiceId={page.id}
+          onContinue={() => go({ name: "edit", id: page.id })}
+        />
+      )}
+    </AppShell>
   )
 }
 
@@ -108,7 +103,6 @@ function VoiceRoute({ id, go }: { id: string; go: (p: Page) => void }) {
   return (
     <VoicePage
       voice={voice}
-      back={() => go({ name: "home" })}
       edit={(mood) => go({ name: "edit", id, mood })}
       addMood={() => go({ name: "edit", id, addingMood: true })}
     />

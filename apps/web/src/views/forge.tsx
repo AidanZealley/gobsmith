@@ -1,10 +1,5 @@
 import * as React from "react"
-import {
-  ArrowLeft,
-  FileAudio,
-  RotateCcw,
-  SlidersHorizontal,
-} from "lucide-react"
+import { FileAudio, RotateCcw, SlidersHorizontal } from "lucide-react"
 import { cn } from "cn"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -50,13 +45,11 @@ import { SAMPLE_TEXT } from "./voice-kit"
  */
 export function Forge({
   voiceId,
-  back,
   record,
   mood: initialMood = "base",
   addingMood = false,
 }: {
   voiceId: string
-  back: () => void
   record: () => void
   /** The mood to open on. */
   mood?: string
@@ -112,11 +105,10 @@ export function Forge({
   }
 
   return (
-    <div className="mx-auto flex max-w-3xl flex-col">
+    // Fills the window below the header, with the page's bottom padding
+    // taken back, so the composer sits at the bottom even with no history.
+    <div className="mx-auto -mb-6 flex min-h-[calc(100svh-5rem)] max-w-3xl flex-col md:-mb-10 md:min-h-[calc(100svh-6rem)]">
       <header className="mx-auto flex w-full max-w-2xl flex-row items-center gap-3">
-        <Button variant="ghost" size="icon-sm" aria-label="Back" onClick={back}>
-          <ArrowLeft />
-        </Button>
         <input
           aria-label="Voice name"
           value={voice.name}
@@ -126,7 +118,7 @@ export function Forge({
         />
       </header>
 
-      <div className="mx-auto flex w-full max-w-2xl flex-col gap-14 pt-10 pb-12">
+      <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-14 pt-10 pb-12">
         {rounds.length === 0 && (
           <Empty className="py-16">
             <EmptyHeader>

@@ -1,5 +1,5 @@
 import * as React from "react"
-import { ArrowLeft, AudioLines, Mic, Trash2, Upload } from "lucide-react"
+import { AudioLines, Mic, Trash2, Upload } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { Spinner } from "@/components/ui/spinner"
@@ -14,11 +14,9 @@ import { RecordBar, Script, clock } from "./recorder"
  */
 export function NewRecording({
   voiceId,
-  back,
   onContinue,
 }: {
   voiceId: string
-  back: () => void
   onContinue: () => void
 }) {
   const studio = useStudio()
@@ -29,9 +27,6 @@ export function NewRecording({
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-6">
       <header className="flex flex-row items-center gap-3">
-        <Button variant="ghost" size="icon-sm" aria-label="Back" onClick={back}>
-          <ArrowLeft />
-        </Button>
         <h1 className="text-2xl font-semibold tracking-tight">
           New recorded voice
         </h1>

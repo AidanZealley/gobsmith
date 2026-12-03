@@ -1,4 +1,4 @@
-import { ArrowLeft, Pencil, Plus } from "lucide-react"
+import { Pencil, Plus } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { needsRecast, type Voice } from "@/mock/data"
 import { Monogram, RecastBadge, SourceBadge } from "@/mock/shared"
@@ -14,12 +14,10 @@ import { PlayerBar, PlayerPanel } from "./voice-player"
  */
 export function VoicePage({
   voice,
-  back,
   edit,
   addMood,
 }: {
   voice: Voice
-  back: () => void
   /** Open the editor, on one mood or the base voice. */
   edit: (moodId?: string) => void
   /** Add a mood in the voice's editor. */
@@ -31,10 +29,7 @@ export function VoicePage({
 
   return (
     <div className="flex flex-col gap-10 max-lg:pb-28">
-      <div className="flex flex-row items-center justify-between gap-2">
-        <Button variant="ghost" size="sm" onClick={back}>
-          <ArrowLeft /> Voices
-        </Button>
+      <div className="flex flex-row items-center justify-end gap-2">
         <div className="flex flex-row gap-2">
           <Button variant="outline" onClick={() => edit()}>
             <Pencil /> Edit

@@ -35,7 +35,7 @@ export function PlayerPanel({ line }: { line: Line }) {
 export function PlayerBar({ line }: { line: Line }) {
   const [open, setOpen] = React.useState(false)
   return (
-    <div className="fixed inset-x-0 bottom-0 z-30 border-t bg-background/80 backdrop-blur-lg lg:hidden">
+    <div className="fixed inset-x-0 bottom-0 z-30 border-t bg-background/80 backdrop-blur-lg md:left-(--sidebar-width) md:group-has-data-[state=collapsed]/sidebar-wrapper:left-(--sidebar-width-icon) lg:hidden">
       {open && (
         <div className="max-h-[65svh] overflow-y-auto border-b">
           <div className="mx-auto flex max-w-2xl flex-col gap-4 px-4 py-5">
