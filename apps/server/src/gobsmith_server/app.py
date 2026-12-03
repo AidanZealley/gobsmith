@@ -9,8 +9,11 @@ only owner. It lives outside the repo so every worktree, and a future desktop bu
   takes/<id>.wav + takes.jsonl        every generation, with the exact settings (and builder state) that produced it
 A voice can only be steered by its clips: the clone model ignores text instructions, so moods = extra clips.
 All MLX work goes through one worker thread (`gpu`), so concurrent requests queue instead of colliding.
+
+Two APIs read the same voices: /api/* is the creator's own, /v1/* is the public, OpenAI-style one apps use.
+Only saved voices are served; takes are drafts. A voice's id is its directory name and never changes.
 """
-import json, os, random, re, shutil, subprocess, tempfile, time, uuid
+import asyncio, io, json, os, random, re, shutil, subprocess, tempfile, threading, time, uuid, zlib
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -18,8 +21,8 @@ import mlx.core as mx
 import numpy as np
 import soundfile as sf
 import uvicorn
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, File, Form, Header, HTTPException, UploadFile
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -292,6 +295,143 @@ def read(r: ReadReq):
         voice=r.voice, voice_name=v["name"], style=r.style, text=r.text, paragraphs=len(paragraphs), mode=r.mode,
         lang=lang, temperature=r.temperature, seed=seed, model=MODELS["clone"]))
 
+
+# ---------- public API: OpenAI-style speech ----------
+# What any app (or lipservice) uses: list voices, then POST /v1/audio/speech with one of their ids.
+# A mood is "<voice>.<mood>"; slugs never contain dots, so the split is unambiguous.
+
+API_KEY = os.environ.get("GOBSMITH_API_KEY")  # optional; when set, /v1 requires "Authorization: Bearer <key>"
+SPEECH_FORMATS = {"mp3": "audio/mpeg", "wav": "audio/wav", "pcm": "audio/pcm"}
+SENTENCE_END = re.compile(r"(?<=[.!?…])[\"'”’)\]]*\s+")
+STREAM_INTERVAL_S = 0.32  # audio chunk length while streaming; the research measured ~0.55 s to first audio
+
+
+def api_error(status, message):
+    return JSONResponse({"error": {"message": message}}, status_code=status)
+
+
+def unauthorized(authorization):
+    return API_KEY is not None and authorization != f"Bearer {API_KEY}"
+
+
+def voice_id(slug, style):
+    return slug if style == "default" else f"{slug}.{style}"
+
+
+def resolve_voice(vid):
+    """Voice id -> (clip path, style), or None. Ids are checked against the slug shape, so no path tricks."""
+    slug, _, style = vid.partition(".")
+    vj = VOICES / slug / "voice.json"
+    if not re.fullmatch(r"[a-z0-9-]+", slug) or not vj.exists():
+        return None
+    s = json.loads(vj.read_text())["styles"].get(style or "default")
+    return (VOICES / slug / s["file"], s) if s else None
+
+
+def sentences(text):
+    """One generation per sentence keeps the voice from drifting, and lets the first sentence play sooner."""
+    return [s for s in (" ".join(p.split()) for p in SENTENCE_END.split(text)) if s]
+
+
+def _speak(clip, style, text, speed, emit, cancelled):
+    """GPU thread: stream each sentence's audio to `emit`. The seed comes from the sentence, so it replays identically."""
+    m = _model("clone")
+    for sentence in sentences(text):
+        mx.random.seed(zlib.crc32(sentence.encode()))
+        for r in m.generate(sentence, ref_audio=str(clip), ref_text=style["ref_text"], lang_code=style.get("lang", "auto"),
+                            speed=speed, stream=True, streaming_interval=STREAM_INTERVAL_S):
+            if cancelled.is_set():
+                return
+            emit(np.array(r.audio.astype(mx.float32)))
+
+
+class Encoder:
+    """Float audio chunks in, bytes of one continuous stream out."""
+
+    def __init__(self, fmt):
+        self.fmt, self.buf, self.sent = fmt, io.BytesIO(), 0
+        if fmt == "mp3":
+            self.file = sf.SoundFile(self.buf, "w", SR, 1, format="MP3")
+
+    def header(self):
+        if self.fmt != "wav":
+            return b""
+        unknown = 0xFFFFFFFF  # length isn't known while streaming; players read to the end
+        return (b"RIFF" + unknown.to_bytes(4, "little") + b"WAVEfmt " + (16).to_bytes(4, "little")
+                + (1).to_bytes(2, "little") + (1).to_bytes(2, "little") + SR.to_bytes(4, "little")
+                + (SR * 2).to_bytes(4, "little") + (2).to_bytes(2, "little") + (16).to_bytes(2, "little")
+                + b"data" + unknown.to_bytes(4, "little"))
+
+    def chunk(self, audio):
+        if self.fmt != "mp3":
+            return (np.clip(audio, -1, 1) * 32767).astype("<i2").tobytes()
+        self.file.write(audio)
+        return self._new_bytes()
+
+    def end(self):
+        if self.fmt != "mp3":
+            return b""
+        self.file.close()
+        return self._new_bytes()
+
+    def _new_bytes(self):
+        # At close, libsndfile rewrites the first mp3 frame with a length header that was already sent. Players then
+        # estimate the length, as they do for any streamed mp3; the audio itself is unaffected.
+        data = self.buf.getvalue()[self.sent:]
+        self.sent += len(data)
+        return data
+
+
+class SpeechReq(BaseModel):
+    input: str
+    voice: str
+    model: str | None = None  # accepted for OpenAI compatibility; Gobsmith has one speech model
+    response_format: str = "mp3"
+    speed: float = 1.0
+
+
+@app.get("/v1/audio/voices")
+def list_voices(authorization: str | None = Header(None)):
+    if unauthorized(authorization):
+        return api_error(401, "Missing or wrong API key.")
+    return [{"id": voice_id(v["slug"], style), "name": v["name"] if style == "default" else f"{v['name']} ({style})",
+             "languages": [WHISPER_LANG[s["lang"]]] if s.get("lang") in WHISPER_LANG else []}
+            for v in voices() for style, s in sorted(v["styles"].items(), key=lambda kv: kv[0] != "default")]
+
+
+@app.post("/v1/audio/speech")
+async def speech(r: SpeechReq, authorization: str | None = Header(None)):
+    if unauthorized(authorization):
+        return api_error(401, "Missing or wrong API key.")
+    if r.response_format not in SPEECH_FORMATS:
+        return api_error(400, f"response_format must be one of {', '.join(SPEECH_FORMATS)}.")
+    if not sentences(r.input):
+        return api_error(400, "Nothing to say.")
+    found = resolve_voice(r.voice)
+    if not found:
+        return api_error(404, f"No voice “{r.voice}”. GET /v1/audio/voices lists them.")
+
+    loop, queue, cancelled = asyncio.get_running_loop(), asyncio.Queue(), threading.Event()
+    put = lambda item: loop.call_soon_threadsafe(queue.put_nowait, item)
+    job = gpu.submit(_speak, *found, r.input, r.speed, put, cancelled)
+    job.add_done_callback(lambda f: put(f.exception() or StopAsyncIteration()))
+
+    async def stream():
+        enc = Encoder(r.response_format)
+        try:
+            yield enc.header()
+            while not isinstance(item := await queue.get(), BaseException):
+                yield enc.chunk(item)
+            if not isinstance(item, StopAsyncIteration):
+                raise item  # headers are sent by now, so the client sees a truncated stream
+            yield enc.end()
+        finally:
+            cancelled.set()  # client went away: stop generating
+
+    return StreamingResponse(stream(), media_type=SPEECH_FORMATS[r.response_format])
+
+
+# ---------- creator UI ----------
 
 @app.get("/api/state")
 def state():

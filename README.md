@@ -22,6 +22,23 @@ npm run dev     # web on :5190, server on :8790, one terminal
 
 The first run downloads about 7 GB of model weights into the Hugging Face cache (`~/.cache/huggingface`). Start-up then loads and warms both TTS models, which takes 10–20 s.
 
+## Use a voice from your app
+
+The server speaks OpenAI's speech API, so any OpenAI client works with `base_url` set to `http://<host>:8790/v1`.
+
+```sh
+curl http://localhost:8790/v1/audio/voices
+# [{"id": "bramble", "name": "Bramble", "languages": ["en"]}, {"id": "bramble.whisper", ...}]
+
+curl http://localhost:8790/v1/audio/speech -H 'content-type: application/json' \
+  -d '{"input": "Morning. The kettle is on.", "voice": "bramble", "response_format": "mp3"}' -o morning.mp3
+```
+
+- A voice's `id` never changes. A mood is `<voice>.<mood>`.
+- `response_format` is `mp3` (default), `wav` or `pcm` (24 kHz mono 16-bit). Audio streams as it's generated: the first sound arrives in about 0.6 s.
+- Each sentence is generated separately, with a seed taken from its text, so the voice doesn't drift and the same sentence always sounds the same.
+- Set `GOBSMITH_API_KEY` to require `Authorization: Bearer <key>` on `/v1`.
+
 ## Data
 
 The server is the only owner of voice data. It keeps it outside the repo, in `~/Library/Application Support/Gobsmith` (override with `GOBSMITH_DATA`):
