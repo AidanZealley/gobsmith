@@ -1,28 +1,53 @@
 import * as React from "react"
-import { AudioLines, Mic, Trash2, Upload } from "lucide-react"
+import { AudioLines, Mic, Trash2, TriangleAlert, Upload } from "lucide-react"
+import type { Voice } from "@/api/types"
+import { api, useChange } from "@/api/voices"
 import { Button } from "@/components/ui/button"
-import { Label } from "@/components/ui/label"
 import { Spinner } from "@/components/ui/spinner"
-import { Switch } from "@/components/ui/switch"
-import { useStudio } from "@/mock/studio"
-import { RecordBar, Script, clock } from "./recorder"
+import { RecordBar, Script, canRecord, clock, useFilePicker } from "./recorder"
 
 /**
  * Starting a recorded voice: collect recordings of one person (upload, or
- * read a script into the mic), then choose clips in the recorded editor.
- * The recordings belong to a draft voice, so nothing is lost moving on.
+ * read a script into the mic), then choose clips in the recorded editor. The
+ * first recording creates the voice on the server; the rest join it.
  */
 export function NewRecording({
-  voiceId,
+  voice,
+  onCreated,
   onContinue,
 }: {
-  voiceId: string
-  onContinue: () => void
+  /** Undefined until the first recording creates it. */
+  voice: Voice | undefined
+  onCreated: (id: string) => void
+  onContinue: (id: string) => void
 }) {
-  const studio = useStudio()
-  const voice = studio.voice(voiceId)!
-  const recordings = voice.recordings.filter((r) => r.moodId === "base")
+  const change = useChange()
+  const recordings = voice?.recordings.filter((r) => r.mood === "base") ?? []
   const [recording, setRecording] = React.useState(false)
+  // Uploads go one after another, so a new voice is created only once.
+  const add = async (
+    files: { file: Blob; filename: string }[],
+    source: "upload" | "mic"
+  ) => {
+    let id = voice?.id
+    for (const f of files) {
+      const v = await change
+        .mutateAsync(() =>
+          api.addRecording({ voice: id, mood: "base", source, ...f })
+        )
+        .catch(() => null)
+      if (!v) return
+      if (!id) onCreated(v.id)
+      id = v.id
+    }
+  }
+  const files = useFilePicker(
+    (list) =>
+      void add(
+        list.map((file) => ({ file, filename: file.name })),
+        "upload"
+      )
+  )
 
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-6">
@@ -41,13 +66,8 @@ export function NewRecording({
               </p>
               <Script moodId="base" className="min-h-0 flex-1 px-3 py-4" />
               <RecordBar
-                onStop={() => {
-                  studio.record(
-                    voiceId,
-                    "base",
-                    "mic",
-                    `Recording ${recordings.length + 1}`
-                  )
+                onStop={(wav) => {
+                  void add([{ file: wav, filename: "recording.wav" }], "mic")
                   setRecording(false)
                 }}
               />
@@ -55,25 +75,37 @@ export function NewRecording({
           ) : (
             <>
               <div className="flex flex-1 flex-col items-center justify-center gap-1.5 px-6 text-center">
-                <p className="font-medium">Upload audio or record it here</p>
+                <p className="font-medium">
+                  {canRecord()
+                    ? "Upload audio or record it here"
+                    : "Upload audio"}
+                </p>
                 <p className="text-sm text-muted-foreground">
                   One person, clear speech, any length. Gobsmith finds the best
                   5–15 second sentences to use.
                 </p>
               </div>
-              <div className="grid grid-cols-2 rounded-lg border bg-background p-1 shadow-xs">
+              <div
+                className={
+                  canRecord()
+                    ? "grid grid-cols-2 rounded-lg border bg-background p-1 shadow-xs"
+                    : "grid rounded-lg border bg-background p-1 shadow-xs"
+                }
+              >
                 <Button
                   variant="ghost"
-                  onClick={() =>
-                    studio.record(voiceId, "base", "upload", "interview.m4a")
-                  }
+                  disabled={change.isPending}
+                  onClick={files.open}
                 >
-                  <Upload /> Upload files
+                  {change.isPending ? <Spinner /> : <Upload />} Upload files
                 </Button>
-                <Button variant="ghost" onClick={() => setRecording(true)}>
-                  <Mic /> Record audio
-                </Button>
+                {canRecord() && (
+                  <Button variant="ghost" onClick={() => setRecording(true)}>
+                    <Mic /> Record audio
+                  </Button>
+                )}
               </div>
+              {files.input}
             </>
           )}
         </div>
@@ -89,39 +121,52 @@ export function NewRecording({
             {recordings.map((r) => (
               <li key={r.id} className="flex flex-row items-center gap-3">
                 <span className="grid size-10 place-items-center rounded-lg bg-muted">
-                  {r.pending ? <Spinner /> : <AudioLines className="size-4" />}
+                  {r.status === "pending" ? (
+                    <Spinner />
+                  ) : r.status === "failed" ? (
+                    <TriangleAlert className="size-4" />
+                  ) : (
+                    <AudioLines className="size-4" />
+                  )}
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-medium">
                     {r.name}
                   </span>
                   <span className="text-xs text-muted-foreground">
-                    {r.pending
+                    {r.status === "pending"
                       ? "Transcribing…"
-                      : `${clock(r.seconds)} · ${r.sentences.filter((s) => s.clip).length} usable sentences`}
+                      : r.status === "failed"
+                        ? "Didn't finish"
+                        : `${clock(r.seconds)} · ${r.sentences.filter((s) => s.usable).length} usable sentences`}
                   </span>
                 </span>
+                {r.status === "failed" && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() =>
+                      change.mutate(() => api.retryRecording(r.id))
+                    }
+                  >
+                    Retry
+                  </Button>
+                )}
                 <Button
                   size="icon-sm"
                   variant="ghost"
                   aria-label="Remove"
-                  onClick={() => studio.removeRecording(voiceId, r.id)}
+                  onClick={() => change.mutate(() => api.removeRecording(r.id))}
                 >
                   <Trash2 />
                 </Button>
               </li>
             ))}
           </ul>
-          <div className="mt-auto flex flex-row items-center justify-between gap-3 border-t pt-4">
-            <div className="flex flex-row items-center gap-2">
-              <Switch id="denoise" defaultChecked />
-              <Label htmlFor="denoise" className="font-normal">
-                Remove background noise
-              </Label>
-            </div>
+          <div className="mt-auto flex flex-row items-center justify-end gap-3 border-t pt-4">
             <Button
-              disabled={!recordings.some((r) => !r.pending)}
-              onClick={onContinue}
+              disabled={!voice || !recordings.some((r) => r.status === "ready")}
+              onClick={() => voice && onContinue(voice.id)}
             >
               Choose clips
             </Button>

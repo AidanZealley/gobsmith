@@ -1,17 +1,18 @@
+import { QueryClientProvider } from "@tanstack/react-query"
+import { queryClient } from "@/api/voices"
+import { PlayerProvider } from "@/components/player"
 import { TooltipProvider } from "@/components/ui/tooltip"
-import { PlayerProvider } from "@/mock/player"
-import { StudioProvider } from "@/mock/studio"
 import { Library } from "@/views/library"
 
 export function App() {
   return (
-    <StudioProvider>
+    <QueryClientProvider client={queryClient}>
       <PlayerProvider>
         <TooltipProvider delay={300}>
           <Library />
         </TooltipProvider>
       </PlayerProvider>
-    </StudioProvider>
+    </QueryClientProvider>
   )
 }
 

@@ -39,7 +39,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip"
-import { needsRecast, type Take, type Voice } from "@/mock/data"
+import { baseOf, needsRecast, type Take, type Voice } from "@/api/types"
 import {
   MAX_LENGTH,
   SOFT_LIMIT,
@@ -47,9 +47,8 @@ import {
   textWarnings,
   TRAITS,
   type Trait,
-} from "@/mock/phrases"
-import { Monogram } from "@/mock/shared"
-import { moodLabel } from "./voice-kit"
+} from "@/lib/phrases"
+import { Monogram } from "@/components/shared"
 
 /** What the next round will be made from. The forge page owns it. */
 export type Draft = {
@@ -71,6 +70,7 @@ export function Composer({
   draft,
   onDraft,
   onSend,
+  sending,
   textarea,
 }: {
   voice: Voice
@@ -80,11 +80,13 @@ export function Composer({
   draft: Draft
   onDraft: (d: Draft) => void
   onSend: () => void
+  /** A send is on its way to the server. */
+  sending: boolean
   textarea: React.Ref<HTMLTextAreaElement>
 }) {
   const set = (patch: Partial<Draft>) => onDraft({ ...draft, ...patch })
   const warnings = textWarnings(draft.text)
-  const canSend = draft.text.trim().length > 0
+  const canSend = draft.text.trim().length > 0 && !sending
 
   return (
     <InputGroup className="rounded-[calc(var(--radius-md)+0.5rem)] bg-background shadow-lg dark:bg-background">
@@ -197,7 +199,7 @@ export function MoodPicker({
   onNewMood: () => void
 }) {
   const mood = voice.moods.find((m) => m.id === moodId)!
-  const draftVoice = !voice.moods[0].takeId
+  const draftVoice = !baseOf(voice).clip
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -211,7 +213,7 @@ export function MoodPicker({
       >
         <Monogram voice={voice} className="size-5 rounded-[5px] text-[9px]" />
         <span className="truncate">
-          {voice.name || "New voice"} · {moodLabel(mood)}
+          {voice.name || "New voice"} · {mood.name}
         </span>
         <ChevronsUpDown className="text-muted-foreground" />
       </DropdownMenuTrigger>
@@ -222,8 +224,8 @@ export function MoodPicker({
         >
           {voice.moods.map((m) => (
             <DropdownMenuRadioItem key={m.id} value={m.id} closeOnClick>
-              {moodLabel(m)}
-              {!m.takeId && (
+              {m.name}
+              {!m.clip && (
                 <span className="text-muted-foreground">· draft</span>
               )}
               {needsRecast(voice, m) && (

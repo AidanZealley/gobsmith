@@ -1,9 +1,10 @@
 import { Pencil, Plus } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { needsRecast, type Voice } from "@/mock/data"
-import { Monogram, RecastBadge, SourceBadge } from "@/mock/shared"
+import { Badge } from "@/components/ui/badge"
+import { baseOf, needsRecast, type Voice } from "@/api/types"
+import { Monogram, RecastBadge, SourceBadge } from "@/components/shared"
 import { UseItDialog } from "./use-it"
-import { recipe, useLine } from "./voice-kit"
+import { useLine } from "./voice-kit"
 import { PlayerBar, PlayerPanel } from "./voice-player"
 
 /**
@@ -24,8 +25,12 @@ export function VoicePage({
   addMood: () => void
 }) {
   const line = useLine(voice)
-  const r = recipe(voice)
-  const moods = voice.moods.slice(1)
+  const base = baseOf(voice)
+  const moods = voice.moods.filter((m) => m.id !== "base")
+  // Recorded: the recording the base clip was cut from.
+  const recording = voice.recordings.find((r) =>
+    r.sentences.some((s) => s.id === base.clip)
+  )
 
   return (
     <div className="flex flex-col gap-10 max-lg:pb-28">
@@ -34,7 +39,7 @@ export function VoicePage({
           <Button variant="outline" onClick={() => edit()}>
             <Pencil /> Edit
           </Button>
-          <UseItDialog voice={voice} mood={voice.moods[0]} />
+          <UseItDialog voice={voice} mood={base} />
         </div>
       </div>
 
@@ -52,49 +57,40 @@ export function VoicePage({
               <div className="mt-2.5 flex flex-row flex-wrap items-center gap-2">
                 <SourceBadge voice={voice} />
                 <span className="text-sm text-muted-foreground">
-                  created {voice.createdAt}
+                  created {created(voice.created)}
                 </span>
               </div>
             </div>
           </header>
 
-          {r.kind === "recorded" ? (
-            <section className="flex flex-col gap-3">
-              <h2 className="text-sm font-medium text-muted-foreground">
-                Base voice
-              </h2>
-              {r.recordings.map((rec) => (
-                <div key={rec.file} className="flex flex-col gap-3">
-                  <p className="text-2xl leading-snug font-medium tracking-tight sm:text-3xl">
-                    “{rec.transcript}”
-                  </p>
-                  <dl className="flex flex-row flex-wrap gap-x-10 gap-y-3 text-sm">
-                    <div>
-                      <dt className="text-xs text-muted-foreground">
-                        Recording
-                      </dt>
-                      <dd className="mt-0.5">{rec.file}</dd>
-                    </div>
-                    <div>
-                      <dt className="text-xs text-muted-foreground">
-                        Transcribed by
-                      </dt>
-                      <dd className="mt-0.5">Whisper</dd>
-                    </div>
-                  </dl>
-                </div>
-              ))}
-            </section>
-          ) : (
-            <section className="flex flex-col gap-3">
-              <h2 className="text-sm font-medium text-muted-foreground">
-                Base voice
-              </h2>
+          <section className="flex flex-col gap-3">
+            <h2 className="text-sm font-medium text-muted-foreground">
+              Base voice
+            </h2>
+            {voice.kind === "recorded" ? (
+              <>
+                <p className="text-2xl leading-snug font-medium tracking-tight sm:text-3xl">
+                  “{base.text}”
+                </p>
+                <dl className="flex flex-row flex-wrap gap-x-10 gap-y-3 text-sm">
+                  <div>
+                    <dt className="text-xs text-muted-foreground">Recording</dt>
+                    <dd className="mt-0.5">{recording?.name}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-muted-foreground">
+                      Transcribed by
+                    </dt>
+                    <dd className="mt-0.5">Whisper</dd>
+                  </div>
+                </dl>
+              </>
+            ) : (
               <p className="text-2xl leading-snug font-medium tracking-tight sm:text-3xl">
-                {r.text}
+                {base.prompt}
               </p>
-            </section>
-          )}
+            )}
+          </section>
 
           <section className="flex flex-col gap-8">
             <h2 className="text-sm font-medium text-muted-foreground">
@@ -109,6 +105,7 @@ export function VoicePage({
                     {m.name}
                   </h3>
                   {needsRecast(voice, m) && <RecastBadge />}
+                  {!m.clip && <Badge variant="secondary">Draft</Badge>}
                   <Button
                     variant="ghost"
                     size="sm"
@@ -118,15 +115,13 @@ export function VoicePage({
                     <Pencil /> Edit
                   </Button>
                 </div>
-                {m.prompt ? (
-                  <p className="text-lg leading-relaxed text-pretty text-muted-foreground sm:text-xl">
-                    {m.prompt}
-                  </p>
-                ) : (
-                  <p className="text-lg leading-relaxed text-muted-foreground sm:text-xl">
-                    Recorded saying “{m.transcript}”
-                  </p>
-                )}
+                <p className="text-lg leading-relaxed text-pretty text-muted-foreground sm:text-xl">
+                  {!m.clip
+                    ? "No clip chosen yet."
+                    : voice.kind === "designed"
+                      ? m.prompt
+                      : `Recorded saying “${m.text}”`}
+                </p>
               </div>
             ))}
             <Button
@@ -153,3 +148,9 @@ export function VoicePage({
 }
 
 const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`
+
+const created = (t: number) =>
+  new Date(t * 1000).toLocaleDateString(undefined, {
+    day: "numeric",
+    month: "short",
+  })

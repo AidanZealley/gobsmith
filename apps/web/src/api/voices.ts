@@ -1,0 +1,139 @@
+import {
+  QueryClient,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query"
+import type { Recording, Voice, VoiceSummary } from "./types"
+
+/**
+ * Talking to the server's /api. The server owns the voices; TanStack Query
+ * is the app's cache of them. Every change returns the voice as it now is,
+ * which goes straight into the cache, so views just read `useVoice`.
+ */
+
+export const queryClient = new QueryClient({
+  defaultOptions: { queries: { staleTime: 5_000 } },
+})
+
+export class ApiError extends Error {}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(path, {
+    ...init,
+    headers:
+      init?.body instanceof FormData
+        ? init.headers
+        : { "Content-Type": "application/json", ...init?.headers },
+  })
+  if (!res.ok) {
+    const body = await res.json().catch(() => null)
+    throw new ApiError(
+      body?.error?.message ?? body?.detail ?? `${res.status} ${res.statusText}`
+    )
+  }
+  return res.json()
+}
+
+const send = <T>(method: string, path: string, body?: unknown) =>
+  request<T>(path, {
+    method,
+    body: body instanceof FormData ? body : JSON.stringify(body ?? {}),
+  })
+
+export function useVoices() {
+  return useQuery({
+    queryKey: ["voices"],
+    queryFn: () => request<VoiceSummary[]>("/api/voices"),
+  })
+}
+
+/** Anything the GPU is still working on, so the voice is worth asking again. */
+const busy = (v: Voice) =>
+  v.rounds.some((r) => r.takes.some((t) => t.status === "pending")) ||
+  v.recordings.some((r) => r.status === "pending")
+
+/** A voice with its history. Polls while takes or recordings are pending. */
+export function useVoice(id: string | undefined) {
+  return useQuery({
+    queryKey: ["voice", id],
+    queryFn: () => request<Voice>(`/api/voices/${id}`),
+    enabled: !!id,
+    refetchInterval: (q) => (q.state.data && busy(q.state.data) ? 1000 : false),
+  })
+}
+
+export function useConfig() {
+  return useQuery({
+    queryKey: ["config"],
+    queryFn: () =>
+      request<{ apiKeyRequired: boolean; langs: string[] }>("/api/config"),
+    staleTime: Infinity,
+  })
+}
+
+/** The changes the app can make. Each resolves to the changed voice. */
+export const api = {
+  patchVoice: (
+    id: string,
+    patch: { name?: string; favourite?: boolean; lang?: string }
+  ) => send<Voice>("PATCH", `/api/voices/${id}`, patch),
+  /** A new, empty mood. It's the voice's newest, so its last. */
+  addMood: (id: string, name: string) =>
+    send<Voice>("POST", `/api/voices/${id}/moods`, { name }),
+  /** Rename a mood, or make a take or sentence its clip (apps hear it straight away). */
+  patchMood: (
+    id: string,
+    mood: string,
+    patch: { name?: string; clip?: string }
+  ) => send<Voice>("PATCH", `/api/voices/${id}/moods/${mood}`, patch),
+  /** A round of takes. Without `voice`, it starts a new designed voice. */
+  addRound: (round: {
+    voice?: string
+    name?: string
+    mood: string
+    prompt: string
+    line: string
+    seed: number | null
+  }) => send<Voice>("POST", "/api/rounds", round),
+  moreTakes: (round: string) =>
+    send<Voice>("POST", `/api/rounds/${round}/takes`),
+  retryTake: (take: string) => send<Voice>("POST", `/api/takes/${take}/retry`),
+  /** A recording to transcribe and cut. Without `voice`, it starts a new recorded voice. */
+  addRecording: (r: {
+    voice?: string
+    name?: string
+    mood: string
+    source: Recording["source"]
+    file: Blob
+    filename: string
+  }) => {
+    const form = new FormData()
+    if (r.voice) form.set("voice", r.voice)
+    if (r.name) form.set("name", r.name)
+    form.set("mood", r.mood)
+    form.set("source", r.source)
+    form.set("file", r.file, r.filename)
+    return send<Voice>("POST", "/api/recordings", form)
+  },
+  retryRecording: (id: string) =>
+    send<Voice>("POST", `/api/recordings/${id}/retry`),
+  removeRecording: (id: string) =>
+    send<Voice>("DELETE", `/api/recordings/${id}`),
+}
+
+/**
+ * Run one of `api`'s changes: the voice it returns replaces the cached one,
+ * and the library list refreshes. A failure shows in the app shell's error
+ * bar (see `useLastError`).
+ */
+export function useChange() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (change: () => Promise<Voice>) => change(),
+    onSuccess: (voice) => {
+      client.setQueryData(["voice", voice.id], voice)
+      void client.invalidateQueries({ queryKey: ["voices"] })
+    },
+  })
+}

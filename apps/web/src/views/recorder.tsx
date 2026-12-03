@@ -1,6 +1,7 @@
 import * as React from "react"
 import { ChevronDown, Mic, Square } from "lucide-react"
 import { cn } from "cn"
+import type { Recording } from "@/api/types"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -9,12 +10,10 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import type { Recording } from "@/mock/data"
 
 /**
  * Recording parts shared by the new recorded voice page and the recorded
  * editor: the script to read, the mic bar, and how a recording is labelled.
- * The mock doesn't touch the mic: stopping hands back the elapsed time.
  */
 
 /** What to read, per mood: plain for the base voice, in character for a mood. */
@@ -26,10 +25,125 @@ export const SCRIPTS: Record<string, string> = {
 export const scriptFor = (moodId: string) =>
   moodId === "base" ? SCRIPTS.base : SCRIPTS.mood
 
-const MICS = ["MacBook Pro Microphone", "AirPods Pro", "Shure MV7"]
+/**
+ * Browsers only give pages the mic in a secure context (HTTPS or localhost),
+ * so over plain HTTP on the LAN only uploads are offered.
+ */
+export const canRecord = () =>
+  window.isSecureContext && !!navigator.mediaDevices?.getUserMedia
 
-export function MicPicker({ className }: { className?: string }) {
-  const [mic, setMic] = React.useState(MICS[0])
+/**
+ * Capture from a mic as raw samples, from mount until unmount, restarting
+ * when the device changes. `stop` hands back what's been heard as a WAV:
+ * the server converts it (it can't read the browser's compressed formats).
+ */
+function useRecorder(device: string) {
+  const chunks = React.useRef<Float32Array[]>([])
+  const rate = React.useRef(48000)
+  const [elapsed, setElapsed] = React.useState(0)
+  const [devices, setDevices] = React.useState<MediaDeviceInfo[]>([])
+  const [error, setError] = React.useState<string | null>(null)
+
+  React.useEffect(() => {
+    let stream: MediaStream | undefined
+    let context: AudioContext | undefined
+    let tick: ReturnType<typeof setInterval> | undefined
+    let live = true
+    chunks.current = []
+    navigator.mediaDevices
+      .getUserMedia({
+        audio: {
+          deviceId: device ? { exact: device } : undefined,
+          // Raw voice: processing meant for calls colours the clone.
+          echoCancellation: false,
+          noiseSuppression: false,
+          autoGainControl: false,
+        },
+      })
+      .then(async (s) => {
+        stream = s
+        if (!live) return s.getTracks().forEach((t) => t.stop())
+        setDevices(
+          (await navigator.mediaDevices.enumerateDevices()).filter(
+            (d) => d.kind === "audioinput"
+          )
+        )
+        context = new AudioContext()
+        rate.current = context.sampleRate
+        const source = context.createMediaStreamSource(s)
+        // ScriptProcessor is deprecated but needs no separate worklet module,
+        // and it's plenty for one mono stream.
+        const tap = context.createScriptProcessor(4096, 1, 1)
+        tap.onaudioprocess = (e) =>
+          chunks.current.push(new Float32Array(e.inputBuffer.getChannelData(0)))
+        source.connect(tap)
+        tap.connect(context.destination)
+        const started = Date.now()
+        setElapsed(0)
+        tick = setInterval(
+          () => setElapsed(Math.floor((Date.now() - started) / 1000)),
+          250
+        )
+      })
+      .catch((e: Error) => setError(e.message))
+    return () => {
+      live = false
+      clearInterval(tick)
+      stream?.getTracks().forEach((t) => t.stop())
+      void context?.close()
+    }
+  }, [device])
+
+  return {
+    elapsed,
+    devices,
+    error,
+    stop: () => wav(chunks.current, rate.current),
+  }
+}
+
+/** Mono float samples as a 16-bit PCM WAV file. */
+function wav(chunks: Float32Array[], rate: number) {
+  const length = chunks.reduce((n, c) => n + c.length, 0)
+  const view = new DataView(new ArrayBuffer(44 + length * 2))
+  const text = (at: number, s: string) =>
+    [...s].forEach((c, i) => view.setUint8(at + i, c.charCodeAt(0)))
+  text(0, "RIFF")
+  view.setUint32(4, 36 + length * 2, true)
+  text(8, "WAVEfmt ")
+  view.setUint32(16, 16, true)
+  view.setUint16(20, 1, true)
+  view.setUint16(22, 1, true)
+  view.setUint32(24, rate, true)
+  view.setUint32(28, rate * 2, true)
+  view.setUint16(32, 2, true)
+  view.setUint16(34, 16, true)
+  text(36, "data")
+  view.setUint32(40, length * 2, true)
+  let at = 44
+  for (const chunk of chunks)
+    for (const x of chunk) {
+      view.setInt16(at, Math.max(-1, Math.min(1, x)) * 0x7fff, true)
+      at += 2
+    }
+  return new Blob([view.buffer], { type: "audio/wav" })
+}
+
+function MicPicker({
+  device,
+  devices,
+  onDevice,
+  className,
+}: {
+  device: string
+  devices: MediaDeviceInfo[]
+  onDevice: (id: string) => void
+  className?: string
+}) {
+  const current =
+    devices.find((d) => d.deviceId === device) ??
+    devices.find((d) => d.deviceId === "default") ??
+    devices[0]
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -42,17 +156,21 @@ export function MicPicker({ className }: { className?: string }) {
         }
       >
         <Mic />
-        <span className="truncate">{mic}</span>
+        <span className="truncate">{current?.label || "Microphone"}</span>
         <ChevronDown />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-56">
+      <DropdownMenuContent align="start" className="w-64">
         <DropdownMenuRadioGroup
-          value={mic}
-          onValueChange={(v) => setMic(v as string)}
+          value={current?.deviceId ?? ""}
+          onValueChange={(v) => onDevice(v as string)}
         >
-          {MICS.map((m) => (
-            <DropdownMenuRadioItem key={m} value={m} closeOnClick>
-              {m}
+          {devices.map((d) => (
+            <DropdownMenuRadioItem
+              key={d.deviceId}
+              value={d.deviceId}
+              closeOnClick
+            >
+              {d.label || "Microphone"}
             </DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>
@@ -61,25 +179,19 @@ export function MicPicker({ className }: { className?: string }) {
   )
 }
 
-/** Seconds since mount, ticking: the mock's recording clock. */
-export function useElapsed() {
-  const [s, setS] = React.useState(0)
-  React.useEffect(() => {
-    const t = setInterval(() => setS((x) => x + 1), 1000)
-    return () => clearInterval(t)
-  }, [])
-  return s
-}
-
-/** The mic bar while recording: device, stop, time. */
+/**
+ * The mic bar while recording: device, stop, time. Recording starts when it
+ * appears; switching mic starts over.
+ */
 export function RecordBar({
   onStop,
   className,
 }: {
-  onStop: (seconds: number) => void
+  onStop: (wav: Blob) => void
   className?: string
 }) {
-  const elapsed = useElapsed()
+  const [device, setDevice] = React.useState("")
+  const rec = useRecorder(device)
   return (
     <div
       className={cn(
@@ -87,17 +199,29 @@ export function RecordBar({
         className
       )}
     >
-      <MicPicker className="flex-1 justify-start" />
+      {rec.error ? (
+        <span className="flex-1 px-2 text-sm text-destructive">
+          {rec.error}
+        </span>
+      ) : (
+        <MicPicker
+          device={device}
+          devices={rec.devices}
+          onDevice={setDevice}
+          className="flex-1 justify-start"
+        />
+      )}
       <Button
         variant="destructive"
         className="w-20 bg-red-500 text-white hover:bg-red-500/90 dark:bg-red-500"
         aria-label="Stop recording"
-        onClick={() => onStop(elapsed)}
+        disabled={!!rec.error || rec.elapsed < 1}
+        onClick={() => onStop(rec.stop())}
       >
         <Square className="fill-current" />
       </Button>
       <span className="flex-1 pr-2 text-right text-sm text-muted-foreground tabular-nums">
-        {clock(elapsed)}
+        {clock(rec.elapsed)}
       </span>
     </div>
   )
@@ -121,6 +245,27 @@ export function Script({
       {scriptFor(moodId)}
     </div>
   )
+}
+
+/** Pick audio files to upload: a hidden file input behind a button. */
+export function useFilePicker(onFiles: (files: File[]) => void) {
+  const input = React.useRef<HTMLInputElement>(null)
+  return {
+    open: () => input.current?.click(),
+    input: (
+      <input
+        ref={input}
+        type="file"
+        accept="audio/*,video/*"
+        multiple
+        hidden
+        onChange={(e) => {
+          onFiles([...(e.target.files ?? [])])
+          e.target.value = ""
+        }}
+      />
+    ),
+  }
 }
 
 export const sourceLabel = (r: Recording) =>

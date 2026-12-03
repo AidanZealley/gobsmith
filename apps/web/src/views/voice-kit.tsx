@@ -1,193 +1,114 @@
 import * as React from "react"
-import { cn } from "cn"
-import {
-  CATEGORIES,
-  changedIds,
-  compose,
-  segments,
-  valueOf,
-  type Builder,
-} from "@/mock/builder"
-import { builderOf, type Mood, type Voice } from "@/mock/data"
-import { usePlayer } from "@/mock/player"
+import { baseOf, speechId, type Mood, type Voice } from "@/api/types"
+import { usePlayer } from "@/components/player"
 
 /**
- * What the voice page knows about a voice: the line it's speaking, how the
- * default voice is made, what each mood changes, and the prompt in large type.
+ * What the voice page knows about a voice: the line it's speaking, and what
+ * each mood changes from the base voice.
  */
 
 export const SAMPLE_TEXT =
   "Morning. You've got two meetings today, and the first one has moved to half ten."
 
+type Spoken = { src: string; seconds: number }
+
 /**
- * The line on the page, which mood is saying it, and the takes already
- * spoken. A mood that hasn't said the current line yet generates first.
+ * The line on the page, which mood is saying it, and the lines already
+ * spoken. A mood that hasn't said the current line yet asks the server first
+ * (the same speech apps get), then plays it.
  */
 export function useLine(voice: Voice) {
   const player = usePlayer()
   const [text, setText] = React.useState(SAMPLE_TEXT)
-  const [moodId, setMoodId] = React.useState(voice.moods[0].id)
-  const [spoken, setSpoken] = React.useState<Set<string>>(() => new Set())
+  const [moodId, setMoodId] = React.useState("base")
+  // Spoken lines by mood clip and text, so a new clip or an edit is a new line.
+  const [spoken, setSpoken] = React.useState<Map<string, Spoken>>(
+    () => new Map()
+  )
   const [busy, setBusy] = React.useState(false)
-  const mood = voice.moods.find((m) => m.id === moodId) ?? voice.moods[0]
-  // Mock: a spoken line reuses the mood's clip, keyed by the text so an edit is a new take.
-  const srcFor = (m: Mood) => `${m.src}?line=${hash(text)}`
-  const play = (m: Mood) => {
-    const src = srcFor(m)
-    if (spoken.has(src)) return player.toggle(src)
+  const [error, setError] = React.useState<string | null>(null)
+  const moods = voice.moods.filter((m) => m.clip)
+  const mood = moods.find((m) => m.id === moodId) ?? baseOf(voice)
+  const key = (m: Mood) => `${m.id}\n${m.clip}\n${text.trim()}`
+
+  const play = async (m: Mood) => {
+    const done = spoken.get(key(m))
+    if (done) return player.toggle(done.src)
     setBusy(true)
-    setTimeout(() => {
-      setSpoken((s) => new Set(s).add(src))
+    setError(null)
+    try {
+      const line = await speak(speechId(voice, m), text)
+      setSpoken((s) => new Map(s).set(key(m), line))
+      player.toggle(line.src)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
       setBusy(false)
-      player.toggle(src)
-    }, 700)
+    }
   }
+
+  const current = spoken.get(key(mood))
   return {
     voice,
+    moods,
     text,
     setText,
     mood,
-    src: srcFor(mood),
-    srcFor,
-    /** Whether the current mood has already said the current line. */
-    ready: spoken.has(srcFor(mood)),
+    /** The current mood's spoken line, or "" until it's spoken. */
+    src: current?.src ?? "",
+    seconds: current?.seconds ?? null,
+    srcFor: (m: Mood) => spoken.get(key(m))?.src ?? "",
     busy,
-    play: () => play(mood),
+    error,
+    play: () => void play(mood),
     /** Load a mood into the player and play it. */
     playMood(m: Mood) {
       setMoodId(m.id)
-      play(m)
+      void play(m)
     },
   }
 }
 export type Line = ReturnType<typeof useLine>
 
-function hash(s: string) {
-  let h = 0
-  for (const c of s) h = (h * 31 + c.charCodeAt(0)) | 0
-  return (h >>> 0).toString(36)
+/**
+ * Speak a line as wav. The server streams it with an unknown length in its
+ * header; once it's all here, the real lengths go in, so the browser can
+ * show its duration and seek.
+ */
+async function speak(voice: string, input: string): Promise<Spoken> {
+  const res = await fetch("/api/speech", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ voice, input, response_format: "wav" }),
+  })
+  if (!res.ok) {
+    const body = await res.json().catch(() => null)
+    throw new Error(body?.error?.message ?? `${res.status} ${res.statusText}`)
+  }
+  const wav = await res.arrayBuffer()
+  const view = new DataView(wav)
+  view.setUint32(4, wav.byteLength - 8, true)
+  view.setUint32(40, wav.byteLength - 44, true)
+  return {
+    src: URL.createObjectURL(new Blob([wav], { type: "audio/wav" })),
+    seconds: (wav.byteLength - 44) / (24000 * 2),
+  }
 }
-
-export const moodLabel = (m: Mood) => m.name
-
-export type Piece = { id: string; label: string; value: string }
 
 /**
- * How the default voice is made: the recordings it's cloned from, or its
- * prompt and the settings that built it (none for a hand-written prompt).
+ * What a mood changes from the base voice in a few words: for designed
+ * moods, the parts of its prompt the base prompt doesn't have; for recorded
+ * ones, what it says.
  */
-export function recipe(voice: Voice) {
-  const root = voice.moods[0]
-  const source = voice.source
-  if (source.kind === "recorded")
-    return {
-      kind: "recorded" as const,
-      // One today; the list allows for more if the model can take them.
-      recordings: [
-        {
-          file:
-            voice.recordings.find((r) =>
-              r.sentences.some((s) => s.id === root.takeId)
-            )?.name ?? "",
-          transcript: root.transcript,
-        },
-      ],
-    }
-  const builder = builderOf(voice, root)
-  if (!builder)
-    return {
-      kind: "designed" as const,
-      text: source.description,
-      pieces: [] as Piece[],
-    }
-  const pieces = CATEGORIES.filter(
-    (c) => builder[c.id].on && valueOf(c, builder)
-  ).map((c) => {
-    const flags = (c.flags ?? [])
-      .filter((f) => builder[c.id].flags[f.id])
-      .map((f) => f.label.toLowerCase())
-    return {
-      id: c.id,
-      label: c.label,
-      value:
-        cap(valueOf(c, builder)) +
-        (flags.length ? ` · ${flags.join(", ")}` : ""),
-    }
-  })
-  return { kind: "designed" as const, text: compose(builder), pieces }
-}
-
-/** What a mood changes from the default in a few words, or what a recorded mood says. */
 export function moodGist(voice: Voice, mood: Mood) {
-  if (voice.source.kind === "recorded")
-    return `Recorded saying “${mood.transcript}”`
-  const base = builderOf(voice, voice.moods[0])
-  const b = builderOf(voice, mood)
-  if (!base || !b) return ""
-  return [...changedIds(base, b)]
-    .map((id) => {
-      const c = CATEGORIES.find((x) => x.id === id)!
-      return b[id].on ? valueOf(c, b) : `no ${valueOf(c, base)}`
-    })
+  if (voice.kind === "recorded") return `Recorded saying “${mood.text}”`
+  const parts = (prompt: string | null) =>
+    (prompt ?? "")
+      .split(/[,.]/)
+      .map((p) => p.trim().toLowerCase())
+      .filter(Boolean)
+  const base = new Set(parts(baseOf(voice).prompt))
+  return parts(mood.prompt)
+    .filter((p) => !base.has(p))
     .join(" · ")
 }
-
-/**
- * A prompt in large type. `own` marks what a mood changes from the root, and
- * `base` shows what the mood turned off.
- */
-export function BigPrompt({
-  builder,
-  own = new Set(),
-  base,
-  className,
-}: {
-  builder: Builder
-  own?: Set<string>
-  base?: Builder
-  className?: string
-}) {
-  const parts = segments(builder)
-  const gone = base
-    ? segments(base).filter(
-        (s) => own.has(s.id) && !parts.some((p) => p.id === s.id)
-      )
-    : []
-  return (
-    <p
-      className={cn(
-        "text-2xl leading-snug font-medium tracking-tight text-balance sm:text-3xl",
-        className
-      )}
-    >
-      {parts.map((s, i) => {
-        const text = i === 0 ? cap(s.text) : s.text
-        return (
-          <React.Fragment key={i}>
-            {i > 0 && ", "}
-            {own.has(s.id) ? (
-              <mark className="rounded-sm bg-primary/20 px-1 text-foreground">
-                {text}
-              </mark>
-            ) : (
-              <span className={cn(own.size > 0 && "text-muted-foreground")}>
-                {text}
-              </span>
-            )}
-          </React.Fragment>
-        )
-      })}
-      {gone.map((s) => (
-        <React.Fragment key={s.id}>
-          ,{" "}
-          <span className="text-muted-foreground/70 line-through">
-            {s.text}
-          </span>
-        </React.Fragment>
-      ))}
-      .
-    </p>
-  )
-}
-
-const cap = (t: string) => (t ? t[0].toUpperCase() + t.slice(1) : t)

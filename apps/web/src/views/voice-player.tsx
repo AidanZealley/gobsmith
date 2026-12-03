@@ -3,9 +3,9 @@ import { AudioLines, ChevronUp, Loader2, Pause, Play } from "lucide-react"
 import { cn } from "cn"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
-import type { Mood } from "@/mock/data"
-import { useClip, usePlayer, Waveform } from "@/mock/player"
-import { moodGist, moodLabel, type Line } from "./voice-kit"
+import type { Mood } from "@/api/types"
+import { useClip, usePlayer, Waveform } from "@/components/player"
+import { moodGist, type Line } from "./voice-kit"
 
 /**
  * The voice page's player: the line, play beside the waveform scrubber, and the moods
@@ -27,6 +27,7 @@ export function PlayerPanel({ line }: { line: Line }) {
         <PlayButton line={line} />
         <Scrubber line={line} className="min-w-0 flex-1" />
       </div>
+      <LineError line={line} />
       <Tracks line={line} />
     </section>
   )
@@ -41,6 +42,7 @@ export function PlayerBar({ line }: { line: Line }) {
           <div className="mx-auto flex max-w-2xl flex-col gap-4 px-4 py-5">
             <h2 className="font-semibold tracking-tight">Voice samples</h2>
             <LineField line={line} />
+            <LineError line={line} />
             <Tracks line={line} />
           </div>
         </div>
@@ -49,7 +51,7 @@ export function PlayerBar({ line }: { line: Line }) {
         <PlayButton line={line} />
         <div className="flex min-w-0 flex-col items-center gap-1">
           <span className="max-w-full truncate text-sm font-medium">
-            {moodLabel(line.mood)}
+            {line.mood.name}
           </span>
           <Scrubber line={line} className="w-full" />
         </div>
@@ -89,6 +91,11 @@ function LineField({ line }: { line: Line }) {
   )
 }
 
+function LineError({ line }: { line: Line }) {
+  if (!line.error) return null
+  return <p className="text-sm text-destructive">{line.error}</p>
+}
+
 function PlayButton({ line }: { line: Line }) {
   const clip = useClip(line.src)
   return (
@@ -102,7 +109,7 @@ function PlayButton({ line }: { line: Line }) {
           ? "Generating"
           : clip.playing
             ? "Pause"
-            : `Play ${moodLabel(line.mood)}`
+            : `Play ${line.mood.name}`
       }
     >
       {line.busy ? (
@@ -123,7 +130,7 @@ function PlayButton({ line }: { line: Line }) {
 function Scrubber({ line, className }: { line: Line; className?: string }) {
   const player = usePlayer()
   const clip = useClip(line.src)
-  const total = line.mood.seconds
+  const total = line.seconds ?? 0
   const loaded = player.current === line.src
   return (
     <div
@@ -144,7 +151,9 @@ function Scrubber({ line, className }: { line: Line; className?: string }) {
         }}
         className="h-9 min-w-0 flex-1"
       />
-      <span className="w-8 shrink-0">{line.ready ? time(total) : "–:––"}</span>
+      <span className="w-8 shrink-0">
+        {line.seconds !== null ? time(total) : "–:––"}
+      </span>
     </div>
   )
 }
@@ -153,7 +162,7 @@ function Scrubber({ line, className }: { line: Line; className?: string }) {
 function Tracks({ line }: { line: Line }) {
   return (
     <ol className="-mx-2 flex flex-col">
-      {line.voice.moods.map((m, i) => (
+      {line.moods.map((m, i) => (
         <Track key={m.id} line={line} mood={m} index={i} />
       ))}
     </ol>
@@ -178,9 +187,7 @@ function Track({
       <button
         onClick={() => (current ? line.play() : line.playMood(mood))}
         disabled={!line.text.trim() || line.busy}
-        aria-label={
-          clip.playing ? `Pause ${moodLabel(mood)}` : `Play ${moodLabel(mood)}`
-        }
+        aria-label={clip.playing ? `Pause ${mood.name}` : `Play ${mood.name}`}
         className="group grid w-full grid-cols-[2rem_minmax(0,1fr)] items-center gap-x-2 rounded-lg px-2 py-2 text-left transition-colors hover:bg-muted/60"
       >
         <span className="grid place-items-center text-sm text-muted-foreground tabular-nums">
@@ -205,7 +212,7 @@ function Track({
               current && "text-primary"
             )}
           >
-            {moodLabel(mood)}
+            {mood.name}
           </span>
           {gist && (
             <span className="truncate text-xs text-muted-foreground first-letter:uppercase">

@@ -80,8 +80,8 @@ class NewMood(BaseModel):
 
 @app.post("/api/voices/{id}/moods")
 def add_mood(id: str, r: NewMood):
-    mood = store.add_mood(id, r.name)
-    return {"mood": mood, "voice": store.voice(id)}
+    store.add_mood(id, r.name)
+    return store.voice(id)  # the new mood is the newest, so last
 
 
 class MoodPatch(BaseModel):

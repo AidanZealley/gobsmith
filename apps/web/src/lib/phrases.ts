@@ -1,4 +1,4 @@
-import { CATEGORIES, optionsOf } from "./builder"
+import { CATEGORIES, optionsOf } from "./traits"
 
 /**
  * The composer's trait chips. The builder's categories become phrases that

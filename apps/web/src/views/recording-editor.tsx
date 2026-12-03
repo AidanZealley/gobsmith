@@ -1,5 +1,5 @@
 import * as React from "react"
-import { Mic, ScrollText, Upload } from "lucide-react"
+import { Mic, ScrollText, TriangleAlert, Upload } from "lucide-react"
 import { cn } from "cn"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -10,13 +10,20 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover"
 import { Spinner } from "@/components/ui/spinner"
-import type { Recording, Voice } from "@/mock/data"
-import { PlayButton } from "@/mock/player"
-import { SimilarityBadge, UseButton } from "@/mock/shared"
-import { useStudio } from "@/mock/studio"
+import { audioSrc, baseOf, type Recording, type Voice } from "@/api/types"
+import { api, useChange } from "@/api/voices"
+import { PlayButton } from "@/components/player"
+import { SimilarityBadge, UseButton } from "@/components/shared"
 import { MoodPicker } from "./composer"
-import { NewMoodDialog } from "./forge"
-import { RecordBar, Script, clock, sourceLabel } from "./recorder"
+import { NewMoodDialog, VoiceName } from "./forge"
+import {
+  RecordBar,
+  Script,
+  canRecord,
+  clock,
+  sourceLabel,
+  useFilePicker,
+} from "./recorder"
 
 /**
  * Editing a recorded voice. Each mood has a history of recordings, cut into
@@ -24,43 +31,60 @@ import { RecordBar, Script, clock, sourceLabel } from "./recorder"
  * clip. There's no prompt: a new recording is the only way to change it.
  */
 export function RecordingEditor({
-  voiceId,
+  voice,
   mood: initialMood = "base",
   addingMood = false,
 }: {
-  voiceId: string
+  voice: Voice
   mood?: string
   addingMood?: boolean
 }) {
-  const studio = useStudio()
-  const voice = studio.voice(voiceId)!
-  const [moodId, setMoodId] = React.useState(initialMood)
+  const change = useChange()
+  const [moodId, setMoodId] = React.useState(
+    voice.moods.some((m) => m.id === initialMood) ? initialMood : "base"
+  )
   const [naming, setNaming] = React.useState(addingMood)
   const [recording, setRecording] = React.useState(false)
-  const recordings = voice.recordings.filter((r) => r.moodId === moodId)
+  const recordings = voice.recordings.filter((r) => r.mood === moodId)
 
   // Open on the latest recording, as a chat would.
   React.useEffect(() => {
     window.scrollTo({ top: document.body.scrollHeight })
   }, [moodId])
-  const add = (source: Recording["source"], name: string) => {
-    studio.record(voice.id, moodId, source, name)
-    requestAnimationFrame(() =>
-      window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" })
+  const add = (source: Recording["source"], file: Blob, filename: string) =>
+    change.mutate(
+      () =>
+        api.addRecording({
+          voice: voice.id,
+          mood: moodId,
+          source,
+          file,
+          filename,
+        }),
+      {
+        onSuccess: () =>
+          requestAnimationFrame(() =>
+            window.scrollTo({
+              top: document.body.scrollHeight,
+              behavior: "smooth",
+            })
+          ),
+      }
     )
-  }
+  const files = useFilePicker((list) =>
+    list.forEach((f) => add("upload", f, f.name))
+  )
 
   return (
     // Fills the window below the header, with the page's bottom padding
     // taken back, so the composer sits at the bottom even with no history.
     <div className="mx-auto -mb-6 flex min-h-[calc(100svh-5rem)] max-w-3xl flex-col md:-mb-10 md:min-h-[calc(100svh-6rem)]">
       <header className="mx-auto flex w-full max-w-2xl flex-row items-center gap-3">
-        <input
-          aria-label="Voice name"
-          value={voice.name}
-          placeholder="New voice"
-          onChange={(e) => studio.rename(voice.id, e.target.value)}
-          className="min-w-0 flex-1 bg-transparent text-2xl font-semibold tracking-tight outline-none placeholder:text-foreground"
+        <VoiceName
+          name={voice.name}
+          onSave={(name) =>
+            change.mutate(() => api.patchVoice(voice.id, { name }))
+          }
         />
       </header>
 
@@ -88,8 +112,8 @@ export function RecordingEditor({
               <Script moodId={moodId} className="max-h-40 px-2 pt-2" />
               <RecordBar
                 className="shadow-none"
-                onStop={() => {
-                  add("mic", "Recorded 3 Dec")
+                onStop={(wav) => {
+                  add("mic", wav, "recording.wav")
                   setRecording(false)
                 }}
               />
@@ -117,20 +141,19 @@ export function RecordingEditor({
                 <Script moodId={moodId} className="max-h-64 text-sm" />
               </PopoverContent>
             </Popover>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => add("upload", "clip.wav")}
-            >
+            <Button variant="outline" size="sm" onClick={files.open}>
               <Upload /> Upload
             </Button>
-            <Button
-              size="sm"
-              variant={recording ? "secondary" : "default"}
-              onClick={() => setRecording(!recording)}
-            >
-              <Mic /> {recording ? "Cancel" : "Record"}
-            </Button>
+            {files.input}
+            {canRecord() && (
+              <Button
+                size="sm"
+                variant={recording ? "secondary" : "default"}
+                onClick={() => setRecording(!recording)}
+              >
+                <Mic /> {recording ? "Cancel" : "Record"}
+              </Button>
+            )}
           </div>
         </div>
       </div>
@@ -138,10 +161,15 @@ export function RecordingEditor({
       <NewMoodDialog
         open={naming}
         onOpenChange={setNaming}
-        onCreate={(name) => {
-          setMoodId(studio.newMood(voice.id, name))
-          setNaming(false)
-        }}
+        onCreate={(name) =>
+          change.mutate(() => api.addMood(voice.id, name), {
+            onSuccess: (v) => {
+              setMoodId(v.moods.at(-1)!.id)
+              setRecording(false)
+              setNaming(false)
+            },
+          })
+        }
       />
     </div>
   )
@@ -157,9 +185,9 @@ function RecordingView({
   moodId: string
   recording: Recording
 }) {
-  const studio = useStudio()
+  const change = useChange()
   const mood = voice.moods.find((m) => m.id === moodId)!
-  const clips = r.sentences.filter((s) => s.clip)
+  const clips = r.sentences.filter((s) => s.usable)
   return (
     <section className="flex flex-col gap-4">
       <div className="flex flex-row items-center gap-3">
@@ -170,10 +198,22 @@ function RecordingView({
         <span className="text-sm text-muted-foreground">{sourceLabel(r)}</span>
       </div>
       <Card className="gap-0 divide-y bg-background py-0">
-        {r.pending ? (
+        {r.status === "pending" ? (
           <div className="flex h-14 flex-row items-center gap-3 px-4 text-sm text-muted-foreground">
             <Spinner />
             <span className="shimmer">Transcribing and finding clips</span>
+          </div>
+        ) : r.status === "failed" ? (
+          <div className="flex h-14 flex-row items-center gap-3 px-4 text-sm text-muted-foreground">
+            <TriangleAlert className="size-4" />
+            <span className="flex-1">This recording didn't finish.</span>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => change.mutate(() => api.retryRecording(r.id))}
+            >
+              Retry
+            </Button>
           </div>
         ) : clips.length === 0 ? (
           <p className="px-4 py-4 text-sm text-muted-foreground">
@@ -181,7 +221,7 @@ function RecordingView({
           </p>
         ) : (
           clips.map((s) => {
-            const active = mood.takeId === s.id
+            const active = mood.clip === s.id
             return (
               <div
                 key={s.id}
@@ -190,20 +230,24 @@ function RecordingView({
                   active && "bg-muted/60"
                 )}
               >
-                <PlayButton src={s.clip!.src} />
+                <PlayButton src={audioSrc(s.id)} />
                 <span className="w-10 shrink-0 text-xs text-muted-foreground tabular-nums">
                   {clock(s.start)}
                 </span>
                 <p className="line-clamp-2 min-w-0 flex-1 text-sm">{s.text}</p>
-                {!(moodId === "base" && active) && (
+                {s.similarity !== null && s.id !== baseOf(voice).clip && (
                   <span className="max-sm:hidden">
-                    <SimilarityBadge value={s.clip!.similarity} />
+                    <SimilarityBadge value={s.similarity} />
                   </span>
                 )}
                 <UseButton
                   active={active}
                   mood={mood.name}
-                  onUse={() => studio.useSentence(voice.id, moodId, s)}
+                  onUse={() =>
+                    change.mutate(() =>
+                      api.patchMood(voice.id, moodId, { clip: s.id })
+                    )
+                  }
                 />
               </div>
             )

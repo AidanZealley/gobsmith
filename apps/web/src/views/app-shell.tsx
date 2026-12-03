@@ -1,5 +1,7 @@
 import * as React from "react"
-import { AudioLines, Moon, Sun } from "lucide-react"
+import { useMutationState, useQueryClient } from "@tanstack/react-query"
+import { AudioLines, CircleAlert, Moon, Sun, X } from "lucide-react"
+import { Button } from "@/components/ui/button"
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -23,8 +25,8 @@ import {
   SidebarRail,
   SidebarTrigger,
 } from "@/components/ui/sidebar"
-import { Backdrop } from "@/mock/backdrops"
-import { Logo, useColorMode } from "@/mock/shared"
+import { Backdrop } from "@/components/backdrops"
+import { Logo, useColorMode } from "@/components/shared"
 
 /** A step in the breadcrumb trail; the last one is the current page. */
 export type Crumb = { label: string; go?: () => void }
@@ -118,7 +120,38 @@ export function AppShell({
         <div className="mx-auto w-full max-w-6xl px-6 py-6 md:px-10 md:py-10">
           {children}
         </div>
+        <ErrorBar />
       </SidebarInset>
     </SidebarProvider>
+  )
+}
+
+/**
+ * The last change the server turned down, until it's dismissed. Failed
+ * changes stay in TanStack Query's mutation cache, so that's what this reads.
+ */
+function ErrorBar() {
+  const client = useQueryClient()
+  const failed = useMutationState({
+    filters: { status: "error" },
+    select: (m) => m,
+  }).at(-1)
+  if (!failed) return null
+  return (
+    <div
+      role="alert"
+      className="fixed right-4 bottom-4 z-50 flex max-w-md flex-row items-start gap-3 rounded-lg border bg-background p-3 pl-4 text-sm shadow-lg"
+    >
+      <CircleAlert className="size-4 shrink-0 translate-y-0.5 text-destructive" />
+      <span className="flex-1">{failed.state.error?.message}</span>
+      <Button
+        size="icon-xs"
+        variant="ghost"
+        aria-label="Dismiss"
+        onClick={() => client.getMutationCache().remove(failed)}
+      >
+        <X />
+      </Button>
+    </div>
   )
 }

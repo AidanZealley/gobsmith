@@ -58,7 +58,7 @@ class Designed(unittest.TestCase):
         api.patch(f"/api/voices/{id}/moods/base", json={"clip": takes[0]["id"]})
         self.assertIn({"id": id, "name": "Kettle", "languages": ["en"]}, api.get("/v1/audio/voices").json())
 
-        mood = api.post(f"/api/voices/{id}/moods", json={"name": "Whisper"}).json()["mood"]
+        mood = api.post(f"/api/voices/{id}/moods", json={"name": "Whisper"}).json()["moods"][-1]["id"]
         self.assertEqual(mood, "whisper")
         v = design(voice=id, mood=mood, prompt="A calm voice, whispering.")
         round = v["rounds"][-1]

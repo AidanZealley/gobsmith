@@ -1,5 +1,5 @@
 import { Card } from "@/components/ui/card"
-import { MOUTH_NAMES, MouthDoodle } from "@/mock/mouths"
+import { MOUTH_NAMES, MouthDoodle } from "@/components/mouths"
 
 /** Review sheet for the mouth doodles, at /#mouths. Delete once they're settled. */
 export function MouthsGallery() {

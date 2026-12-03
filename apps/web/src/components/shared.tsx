@@ -8,10 +8,9 @@ import {
 } from "@/components/ui/tooltip"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { DIFFERENT_PERSON, SAME_PERSON, type Voice } from "./data"
+import { DIFFERENT_PERSON, SAME_PERSON, type VoiceSummary } from "@/api/types"
 import { MouthDoodle, useTalk } from "./mouths"
 
-/** The doodled mouth and the name. Hovering it makes the mouth talk. */
 /**
  * The doodled mouth and the name. Hovering it makes the mouth talk. In a
  * collapsed sidebar only the mouth shows.
@@ -76,17 +75,17 @@ export function RecastBadge({ className }: { className?: string }) {
   )
 }
 
-export function SourceBadge({ voice }: { voice: Voice }) {
+export function SourceBadge({ voice }: { voice: Pick<VoiceSummary, "kind"> }) {
   return (
     <Badge variant="outline">
-      {voice.source.kind === "designed" ? <Sparkles /> : <FileAudio />}
-      {voice.source.kind === "designed" ? "Designed" : "Recorded"}
+      {voice.kind === "designed" ? <Sparkles /> : <FileAudio />}
+      {voice.kind === "designed" ? "Designed" : "Recorded"}
     </Badge>
   )
 }
 
 /** A stable hue per voice, for its monogram and anything tinted to match. */
-function hueOf(voice: Voice) {
+function hueOf(voice: { id: string }) {
   let h = 0
   for (const c of voice.id) h = (h * 17 + c.charCodeAt(0)) % 360
   return h
@@ -97,7 +96,8 @@ export function Monogram({
   voice,
   className,
 }: {
-  voice: Voice
+  /** No id yet for a voice that isn't saved. */
+  voice: { id?: string; name: string }
   className?: string
 }) {
   const initials = (voice.name || "New voice")
@@ -106,7 +106,7 @@ export function Monogram({
     .join("")
     .slice(0, 2)
     .toUpperCase()
-  const h = hueOf(voice)
+  const h = hueOf({ id: voice.id ?? "" })
   return (
     <span
       className={cn(
