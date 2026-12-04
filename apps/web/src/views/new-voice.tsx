@@ -64,7 +64,7 @@ function RecordCard() {
     <Way
       title="Clone a recording"
       description="Upload audio of one person, or read a script into your mic. Then choose the clips that sound most like them."
-      note="Min 5 sec · Best 1 min"
+      note="Min 5 sec · Best 3 min"
       to="/new/recorded"
       action="Start recording"
       onPointerEnter={sound.start}
@@ -77,7 +77,7 @@ function RecordCard() {
         </Disc>
       </Stage>
       <Amount className="bottom-4 left-[12%]" label="Min" value="5 sec" />
-      <Amount className="right-[12%] bottom-4" label="Best" value="1 min" />
+      <Amount className="right-[12%] bottom-4" label="Best" value="3 min" />
     </Way>
   )
 }
@@ -148,7 +148,7 @@ function Stage({ children }: { children: React.ReactNode }) {
 /** The round middle of a card's picture. */
 function Disc({ children }: { children: React.ReactNode }) {
   return (
-    <div className="relative z-10 grid size-full place-items-center rounded-full bg-background shadow-lg ring-1 ring-foreground/10 transition-transform duration-300 group-hover:scale-105 @2xl/ways:size-[66%]">
+    <div className="relative z-10 grid size-full place-items-center rounded-full bg-background shadow-lg ring-1 ring-foreground/10 @2xl/ways:size-[66%]">
       {children}
     </div>
   )

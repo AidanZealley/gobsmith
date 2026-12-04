@@ -302,11 +302,13 @@ export function PlayButton({
   src,
   size = "icon-sm",
   variant = "secondary",
+  rounded = true,
   className,
 }: {
   src: string
   size?: "icon-xs" | "icon-sm" | "icon" | "icon-lg"
   variant?: "secondary" | "default" | "outline" | "ghost"
+  rounded?: boolean
   className?: string
 }) {
   const clip = useClip(src)
@@ -316,7 +318,7 @@ export function PlayButton({
       variant={clip.playing ? "default" : variant}
       onClick={clip.toggle}
       aria-label={clip.playing ? "Pause" : "Play"}
-      className={cn("rounded-full", className)}
+      className={cn(rounded && "rounded-full", className)}
     >
       {clip.playing ? <Pause /> : <Play />}
     </Button>

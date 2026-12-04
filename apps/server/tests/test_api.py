@@ -45,6 +45,18 @@ def design(**body):
 
 
 class Designed(unittest.TestCase):
+    def test_sample_script_is_saved_per_voice(self):
+        voice, other = design(), design()
+        path = f"/api/voices/{voice['id']}"
+        self.assertIsNone(voice["sample_text"])
+        response = api.patch(path, json={"sample_text": "  The kettle is on.  "})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(api.get(path).json()["sample_text"], "The kettle is on.")
+        scripts = {v["id"]: v["sample_text"] for v in api.get("/api/voices").json()}
+        self.assertEqual(scripts[voice["id"]], "The kettle is on.")
+        self.assertIsNone(scripts[other["id"]])
+        self.assertIsNone(api.patch(path, json={"sample_text": " "}).json()["sample_text"])
+
     def test_first_round_creates_the_voice_unpublished(self):
         v = design(name="Bramble")
         self.assertRegex(v["id"], r"^[a-z0-9]{8}$")

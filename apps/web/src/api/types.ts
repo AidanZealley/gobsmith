@@ -79,6 +79,7 @@ export type VoiceSummary = {
   kind: "designed" | "recorded"
   lang: string
   favourite: boolean
+  sample_text: string | null
   created: number
   /** Base first. */
   moods: Mood[]

@@ -58,6 +58,7 @@ def get_voice(id: str):
 class VoicePatch(BaseModel):
     name: str | None = None
     favourite: bool | None = None
+    sample_text: str | None = None
     lang: str | None = None
 
 
@@ -65,7 +66,7 @@ class VoicePatch(BaseModel):
 def patch_voice(id: str, r: VoicePatch):
     if r.lang is not None and r.lang not in engine.LANGS:
         raise store.Invalid(f"lang must be one of {', '.join(engine.LANGS)}.")
-    store.update_voice(id, name=r.name, favourite=r.favourite, lang=r.lang)
+    store.update_voice(id, name=r.name, favourite=r.favourite, lang=r.lang, sample_text=r.sample_text)
     return store.voice(id)
 
 

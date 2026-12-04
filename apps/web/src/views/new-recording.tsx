@@ -10,9 +10,10 @@ import {
   Upload,
 } from "lucide-react"
 import { cn } from "cn"
-import type { Voice } from "@/api/types"
+import { audioSrc, type Voice } from "@/api/types"
 import { api, useChange, type Changed } from "@/api/voices"
-import { TapeDoodle } from "@/components/doodles"
+import { MicDoodle } from "@/components/doodles"
+import { PlayButton } from "@/components/player"
 import { Button } from "@/components/ui/button"
 import { ButtonGroup } from "@/components/ui/button-group"
 import { Spinner } from "@/components/ui/spinner"
@@ -130,7 +131,7 @@ export function NewRecording({
                   <p className="font-medium text-balance">
                     {canRecord() ? "Upload or record audio" : "Upload audio"}
                   </p>
-                  <p className="text-sm text-balance text-muted-foreground">
+                  <p className="max-w-sm text-sm text-balance text-muted-foreground">
                     One person, clear speech, any length.
                     <span className="max-md:hidden">
                       {" "}
@@ -164,24 +165,21 @@ export function NewRecording({
 
           <div
             className={cn(
-              "flex flex-col gap-4 rounded-3xl border bg-background p-5",
+              "flex min-h-0 flex-col gap-6 rounded-3xl border bg-background p-5 md:max-h-[32rem]",
               recordings.length === 0 && "max-md:hidden"
             )}
           >
-            <h2 className="font-medium">Recordings</h2>
-            {recordings.length === 0 && (
-              <div className="flex flex-1 flex-col items-center justify-center gap-4 text-center">
-                <TapeDoodle className="w-24 text-muted-foreground" />
-                <p className="max-w-60 text-sm text-balance text-muted-foreground">
-                  Nothing yet. A minute of reading gives plenty to choose from.
-                </p>
-              </div>
-            )}
+            <RecordingDuration
+              seconds={recordings.reduce((total, r) => total + r.seconds, 0)}
+            />
             {recordings.length > 0 && (
-              <ul className="flex flex-col gap-2">
+              <ul
+                aria-label="Recordings"
+                className="-mx-2 flex min-h-0 flex-col gap-2 overflow-y-auto px-2 max-md:max-h-64"
+              >
                 {recordings.map((r) => (
                   <li key={r.id} className="flex flex-row items-center gap-3">
-                    <span className="grid size-10 place-items-center rounded-lg bg-muted">
+                    <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-muted">
                       {r.status === "pending" ? (
                         <Spinner />
                       ) : r.status === "failed" ? (
@@ -190,11 +188,11 @@ export function NewRecording({
                         <AudioLines className="size-4" />
                       )}
                     </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-medium">
+                    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                      <span className="truncate text-sm/5 font-medium">
                         {r.name}
                       </span>
-                      <span className="text-xs text-muted-foreground">
+                      <span className="text-xs/4 text-muted-foreground">
                         {r.status === "pending"
                           ? "Transcribing…"
                           : r.status === "failed"
@@ -213,24 +211,31 @@ export function NewRecording({
                         Retry
                       </Button>
                     )}
-                    <Button
-                      size="icon-sm"
-                      variant="ghost"
-                      aria-label="Remove"
-                      disabled={remove.isPending}
-                      onClick={() =>
-                        remove.mutate(() => api.removeRecording(r.id), {
-                          onSuccess: (c) => "deleted" in c && onGone?.(),
-                        })
-                      }
-                    >
-                      <Trash2 />
-                    </Button>
+                    <div className="flex items-center gap-1">
+                      <PlayButton
+                        src={audioSrc(r.id)}
+                        variant="ghost"
+                        rounded={false}
+                      />
+                      <Button
+                        size="icon-sm"
+                        variant="ghost"
+                        aria-label="Remove"
+                        disabled={remove.isPending}
+                        onClick={() =>
+                          remove.mutate(() => api.removeRecording(r.id), {
+                            onSuccess: (c) => "deleted" in c && onGone?.(),
+                          })
+                        }
+                      >
+                        <Trash2 />
+                      </Button>
+                    </div>
                   </li>
                 ))}
               </ul>
             )}
-            <div className="mt-auto flex flex-row justify-end md:border-t md:pt-4">
+            <div className="mt-auto flex shrink-0 flex-row justify-end bg-background">
               <Button
                 className="max-md:w-full"
                 disabled={
@@ -244,20 +249,23 @@ export function NewRecording({
                   })
                 }
               >
-                Choose clips
+                Create voice
               </Button>
             </div>
           </div>
         </div>
 
-        <div className="flex flex-row items-center gap-4 px-1 md:hidden">
+        <div
+          className={cn(
+            "flex flex-row items-center gap-4 px-1 md:hidden",
+            recordings.length > 0 && "hidden"
+          )}
+        >
           <span className="grid size-11 shrink-0 place-items-center rounded-full bg-muted ring-1 ring-foreground/10">
             <Info className="size-4 text-muted-foreground" />
           </span>
           <span className="flex flex-col">
-            <span className="font-medium">
-              Best with about a minute of speech
-            </span>
+            <span className="font-medium">Best with 3 minutes of speech</span>
             <span className="text-sm text-muted-foreground">
               Minimum 5 seconds. Gobsmith picks out the best 5–15 second
               sentences.
@@ -266,5 +274,46 @@ export function NewRecording({
         </div>
       </div>
     </CenteredPage>
+  )
+}
+
+const durationArc =
+  "M24 72C23 66 26 62 26 56C27 48 31 40 37 37C43 31 43 29 48 27C53 25 56 23 62 22C68 20 70 18 78 19C85 19 89 18 94 21C98 23 101 22 107 26C112 30 118 32 122 37C126 43 126 45 130 50C134 54 133 58 136 63C137 66 136 69 137 72"
+
+function RecordingDuration({ seconds }: { seconds: number }) {
+  return (
+    <figure className="flex shrink-0 flex-col items-center gap-6 pt-2">
+      <div className="relative grid h-28 w-44 place-items-center">
+        <svg
+          viewBox="0 0 160 102"
+          className="absolute inset-0 size-full fill-none"
+          strokeWidth="1.75"
+          strokeLinecap="round"
+          aria-hidden="true"
+        >
+          <path d={durationArc} className="stroke-foreground/25" />
+          {seconds > 0 && (
+            <path
+              d={durationArc}
+              pathLength="180"
+              strokeDasharray={`${Math.min(seconds, 180)} 180`}
+              className="stroke-foreground"
+            />
+          )}
+        </svg>
+        <MicDoodle className="relative top-4 h-12 w-9" />
+        <div className="absolute inset-x-0 -bottom-2 flex justify-between px-1 text-center text-xs/4 text-muted-foreground">
+          <span className="w-11">
+            <span className="block font-medium text-foreground">Min</span>5 sec
+          </span>
+          <span className="w-11">
+            <span className="block font-medium text-foreground">Best</span>3 min
+          </span>
+        </div>
+      </div>
+      <figcaption className="mx-4 max-w-sm text-center text-sm text-balance text-muted-foreground">
+        For best quality of the cloned voice, provide 3 minutes of samples
+      </figcaption>
+    </figure>
   )
 }

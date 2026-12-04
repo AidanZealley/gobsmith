@@ -1,5 +1,5 @@
 import * as React from "react"
-import { AudioLines, ChevronUp, Loader2, Pause, Play } from "lucide-react"
+import { AudioLines, ChevronUp, Loader2, Pause, Play, Save } from "lucide-react"
 import { cn } from "cn"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
@@ -19,9 +19,7 @@ export function PlayerPanel({ line }: { line: Line }) {
       aria-labelledby="samples"
       className="flex flex-col gap-4 rounded-2xl border bg-background p-5"
     >
-      <h2 id="samples" className="font-semibold tracking-tight">
-        Voice samples
-      </h2>
+      <SamplesHeader line={line} id="samples" />
       <LineField line={line} />
       <div className="flex flex-row items-center gap-3">
         <PlayButton line={line} />
@@ -40,7 +38,7 @@ export function PlayerBar({ line }: { line: Line }) {
       {open && (
         <div className="max-h-[65svh] overflow-y-auto border-b">
           <div className="mx-auto flex max-w-2xl flex-col gap-4 px-4 py-5">
-            <h2 className="font-semibold tracking-tight">Voice samples</h2>
+            <SamplesHeader line={line} />
             <LineField line={line} />
             <LineError line={line} />
             <Tracks line={line} />
@@ -72,12 +70,34 @@ export function PlayerBar({ line }: { line: Line }) {
   )
 }
 
+function SamplesHeader({ line, id }: { line: Line; id?: string }) {
+  return (
+    <div className="flex min-h-6 items-center justify-between gap-3">
+      <h2 id={id} className="font-semibold tracking-tight">
+        Voice samples
+      </h2>
+      {(line.canSave || line.saving) && (
+        <Button
+          size="xs"
+          variant="outline"
+          disabled={line.saving}
+          onClick={line.save}
+        >
+          {line.saving ? <Loader2 className="animate-spin" /> : <Save />}
+          {line.saving ? "Saving…" : "Save script"}
+        </Button>
+      )}
+    </div>
+  )
+}
+
 /** What every sample says. Enter plays it. */
 function LineField({ line }: { line: Line }) {
   return (
     <Textarea
       aria-label={`What ${line.voice.name} says`}
       value={line.text}
+      readOnly={line.saving}
       onChange={(e) => line.setText(e.target.value)}
       onKeyDown={(e) => {
         if (e.key !== "Enter" || e.shiftKey) return
@@ -188,7 +208,7 @@ function Track({
         onClick={() => (current ? line.play() : line.playMood(mood))}
         disabled={!line.text.trim() || line.busy}
         aria-label={clip.playing ? `Pause ${mood.name}` : `Play ${mood.name}`}
-        className="group grid w-full grid-cols-[2rem_minmax(0,1fr)] items-center gap-x-2 rounded-lg px-2 py-2 text-left transition-colors hover:bg-muted/60"
+        className="group grid w-full grid-cols-[2.5rem_minmax(0,1fr)] items-center gap-x-2 rounded-lg px-2 py-2 text-left transition-colors hover:bg-muted/60"
       >
         <span className="grid place-items-center text-sm text-muted-foreground tabular-nums">
           {busy ? (

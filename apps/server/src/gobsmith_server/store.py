@@ -27,6 +27,7 @@ CREATE TABLE IF NOT EXISTS voices (
   kind      TEXT NOT NULL CHECK (kind IN ('designed', 'recorded')),
   lang      TEXT NOT NULL DEFAULT 'en',
   favourite INTEGER NOT NULL DEFAULT 0,
+  sample_text TEXT,
   created   REAL NOT NULL
 );
 CREATE TABLE IF NOT EXISTS moods (
@@ -111,6 +112,8 @@ def init():
     db.executescript(SCHEMA)  # runs outside tx(): executescript commits as it goes
     db.close()
     with tx() as db:
+        if "sample_text" not in {col["name"] for col in db.execute("PRAGMA table_info(voices)")}:
+            db.execute("ALTER TABLE voices ADD COLUMN sample_text TEXT")
         db.execute("UPDATE takes SET status = 'failed' WHERE status = 'pending'")
         db.execute("UPDATE recordings SET status = 'failed' WHERE status = 'pending'")
 
@@ -246,7 +249,7 @@ def create_voice(db, kind, name, lang):
     return id
 
 
-def update_voice(id, name=None, favourite=None, lang=None):
+def update_voice(id, name=None, favourite=None, lang=None, sample_text=None):
     with tx() as db:
         _voice_kind(db, id)
         if name is not None:
@@ -257,6 +260,8 @@ def update_voice(id, name=None, favourite=None, lang=None):
             db.execute("UPDATE voices SET favourite = ? WHERE id = ?", (int(favourite), id))
         if lang is not None:
             db.execute("UPDATE voices SET lang = ? WHERE id = ?", (lang, id))
+        if sample_text is not None:
+            db.execute("UPDATE voices SET sample_text = ? WHERE id = ?", (sample_text.strip() or None, id))
 
 
 def delete_voice(id):

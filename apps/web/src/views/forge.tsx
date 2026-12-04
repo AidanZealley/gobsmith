@@ -235,6 +235,7 @@ export function newVoice(
     kind,
     lang: "en",
     favourite: false,
+    sample_text: null,
     created: 0,
     moods: [
       {

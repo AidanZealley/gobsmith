@@ -2,12 +2,13 @@ import * as React from "react"
 import { useMutationState, useQueryClient } from "@tanstack/react-query"
 import {
   Link,
+  useMatchRoute,
   useMatches,
   useRouter,
   type ErrorComponentProps,
 } from "@tanstack/react-router"
 import { cn } from "cn"
-import { AudioLines, CircleAlert, Moon, Sun, X } from "lucide-react"
+import { AudioLines, CircleAlert, Mic, Moon, Sun, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
   Breadcrumb,
@@ -44,6 +45,8 @@ import { Logo, useColorMode } from "@/components/shared"
  */
 export function AppShell({ children }: { children: React.ReactNode }) {
   const mode = useColorMode()
+  const matchRoute = useMatchRoute()
+  const isVoiceCreation = Boolean(matchRoute({ to: "/new" }))
   const crumbs = useMatches().flatMap((m) =>
     m.staticData.crumb ? [{ id: m.id, Crumb: m.staticData.crumb }] : []
   )
@@ -63,9 +66,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <SidebarGroup>
             <SidebarMenu>
               <SidebarMenuItem>
-                {/* The only section so far: everything is voices. */}
                 <SidebarMenuButton
-                  isActive
+                  isActive={!isVoiceCreation}
                   tooltip="Voices"
                   render={<Link to="/" />}
                 >
@@ -73,18 +75,30 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   <span>Voices</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuButton
+                  isActive={isVoiceCreation}
+                  tooltip="Voice Creation"
+                  render={<Link to="/new" />}
+                >
+                  <Mic />
+                  <span>Voice Creation</span>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
             </SidebarMenu>
           </SidebarGroup>
         </SidebarContent>
         <SidebarFooter>
           <SidebarMenu>
-            <SidebarMenuItem>
+            <SidebarMenuItem className="flex justify-center">
               <SidebarMenuButton
-                tooltip={mode.dark ? "Light mode" : "Dark mode"}
+                aria-label={
+                  mode.dark ? "Switch to light mode" : "Switch to dark mode"
+                }
+                className="w-8 justify-center"
                 onClick={mode.toggle}
               >
                 {mode.dark ? <Sun /> : <Moon />}
-                <span>{mode.dark ? "Light mode" : "Dark mode"}</span>
               </SidebarMenuButton>
             </SidebarMenuItem>
           </SidebarMenu>

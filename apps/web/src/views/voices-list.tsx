@@ -6,6 +6,7 @@ import {
   Heart,
   Code2,
   ListFilter,
+  Loader2,
   Pause,
   Pencil,
   Play,
@@ -26,18 +27,14 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import {
-  audioSrc,
-  baseOf,
-  isPublished,
-  type VoiceSummary as Voice,
-} from "@/api/types"
+import { baseOf, isPublished, type VoiceSummary as Voice } from "@/api/types"
 import { voicesQuery } from "@/api/voices"
 import { Badge } from "@/components/ui/badge"
 import { useClip } from "@/components/player"
 import { Monogram, SourceBadge } from "@/components/shared"
 import { count } from "@/lib/utils"
 import { UseItDialog } from "./use-it"
+import { useVoicePreview } from "./voice-kit"
 import { VoiceMenu } from "./voice-menu"
 
 /**
@@ -217,11 +214,18 @@ function VoiceTile({
 }) {
   const published = isPublished(voice)
   const base = baseOf(voice)
-  const clip = useClip(base.clip ? audioSrc(base.clip) : "")
+  const preview = useVoicePreview(voice)
+  const clip = useClip(preview.srcFor(base))
+  const playPreview = () => void preview.play(base)
+  const previewLabel = preview.busy
+    ? `Generating preview for ${voice.name}`
+    : clip.playing
+      ? `Pause ${voice.name}`
+      : `Play ${voice.name}`
   const [menu, setMenu] = React.useState(false)
   const [using, setUsing] = React.useState(false)
   const moods = voice.moods.filter((m) => m.clip).length - 1
-  const shown = clip.playing || menu
+  const shown = preview.busy || clip.playing || menu
 
   return (
     <li
@@ -248,10 +252,9 @@ function VoiceTile({
         {published && (
           <button
             type="button"
-            onClick={clip.toggle}
-            aria-label={
-              clip.playing ? `Pause ${voice.name}` : `Play ${voice.name}`
-            }
+            onClick={playPreview}
+            disabled={preview.busy}
+            aria-label={previewLabel}
             className={cn(
               "absolute inset-0 z-10 grid place-items-center rounded-2xl bg-black/10 transition-opacity max-md:hidden",
               shown
@@ -260,7 +263,9 @@ function VoiceTile({
             )}
           >
             <span className="grid size-9 place-items-center rounded-full bg-zinc-950 text-white shadow-md">
-              {clip.playing ? (
+              {preview.busy ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : clip.playing ? (
                 <Pause className="size-4" />
               ) : (
                 <Play className="size-4 translate-x-px" />
@@ -293,6 +298,11 @@ function VoiceTile({
           <SourceBadge voice={voice} />
           {!published && <Badge variant="secondary">Draft</Badge>}
         </span>
+        {preview.error && (
+          <span role="status" className="text-sm text-destructive">
+            {preview.error}
+          </span>
+        )}
       </div>
 
       <div
@@ -307,13 +317,17 @@ function VoiceTile({
           size="icon"
           variant="ghost"
           className="rounded-full md:hidden"
-          disabled={!published}
-          onClick={clip.toggle}
-          aria-label={
-            clip.playing ? `Pause ${voice.name}` : `Play ${voice.name}`
-          }
+          disabled={!published || preview.busy}
+          onClick={playPreview}
+          aria-label={previewLabel}
         >
-          {clip.playing ? <Pause /> : <Play />}
+          {preview.busy ? (
+            <Loader2 className="animate-spin" />
+          ) : clip.playing ? (
+            <Pause />
+          ) : (
+            <Play />
+          )}
         </Button>
         <VoiceMenu voice={voice} open={menu} onOpenChange={setMenu}>
           <DropdownMenuItem
