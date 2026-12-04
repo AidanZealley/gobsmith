@@ -177,7 +177,7 @@ export function VoicesList() {
       </div>
 
       {shown.length > 0 ? (
-        <ul className="grid grid-cols-1 gap-x-2 gap-y-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        <ul className="grid grid-cols-1 gap-x-2 gap-y-1 md:grid-cols-2 lg:grid-cols-3">
           {shown.map((v) => (
             <VoiceTile
               key={v.id}
