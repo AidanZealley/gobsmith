@@ -79,6 +79,11 @@ class Designed(unittest.TestCase):
         v = api.post(f"/api/rounds/{v['rounds'][0]['id']}/takes").json()
         self.assertEqual([t["n"] for t in v["rounds"][0]["takes"]], [1, 2, 3, 4])
 
+    def test_temperature_is_kept_and_checked(self):
+        self.assertEqual(design(temperature=1.2)["rounds"][0]["temperature"], 1.2)
+        r = api.post("/api/rounds", json={"prompt": "A calm voice.", "line": "Hi.", "temperature": 0})
+        self.assertEqual(r.status_code, 422)
+
     def test_clip_must_belong_to_the_mood(self):
         a, b = design(), design()
         r = api.patch(f"/api/voices/{a['id']}/moods/base", json={"clip": b["rounds"][0]["takes"][0]["id"]})

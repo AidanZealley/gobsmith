@@ -15,7 +15,7 @@ import uvicorn
 from fastapi import FastAPI, File, Form, Header, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from . import engine, store
 from .engine import SR
@@ -110,7 +110,7 @@ class NewRound(BaseModel):
     prompt: str
     line: str
     seed: int | None = None
-    temperature: float = 0.9
+    temperature: float = Field(0.9, gt=0, le=2)  # sampling: lower is steadier, higher more varied
 
 
 @app.post("/api/rounds")

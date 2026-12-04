@@ -3,7 +3,7 @@
 Self-hosted voice design: describe or record a voice, keep it as reference clips, have it read anything. Qwen3-TTS through [mlx-audio](https://github.com/Blaizzy/mlx-audio), so it needs an Apple Silicon Mac.
 
 ```
-apps/web      React app (Vite, React 19, Tailwind 4, shadcn, TanStack Query). Designs and records voices.
+apps/web      React app (Vite, React 19, Tailwind 4, shadcn, TanStack Router + Query). Designs and records voices.
 apps/server   Python voice server (FastAPI + mlx-audio), managed by uv. Owns all voice data.
 ```
 
@@ -20,6 +20,7 @@ npm start       # or: build the app, and the server serves it and the APIs on :8
 - Web: http://localhost:5190. Vite proxies `/api`, `/files` and `/v1` to the server, so the app is single-origin.
 - Server: http://localhost:8790. It serves the APIs, and the app once it's built (`npm run build`), so the two run as one process without Vite.
 - Run one side alone with `npm run dev:web` or `npm run dev:server`.
+- Pages are the files in `apps/web/src/routes`. The router's Vite plugin writes `src/routeTree.gen.ts` from them on `dev` and `build`; it's committed so `npm run typecheck` works on a fresh checkout.
 - Recording from the mic needs a secure context (HTTPS or localhost). Over plain HTTP on the LAN, the app offers upload only. On a tailnet, `tailscale serve --bg --https=8443 http://127.0.0.1:5190` gives it HTTPS.
 - Server tests: `uv run --project apps/server python -m unittest discover apps/server/tests`. They stub out the models.
 
