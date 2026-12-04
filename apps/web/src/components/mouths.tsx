@@ -334,5 +334,3 @@ export function useTalk() {
     stop: () => setStep(null),
   }
 }
-
-export const MOUTH_NAMES = MOUTHS.map((m) => m.name)

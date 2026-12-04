@@ -104,7 +104,7 @@ export function useClip(src: string) {
 
 const decoded = new Map<string, Promise<AudioBuffer>>()
 
-/** Each clip is fetched and decoded once, then shared. */
+/** Each clip is fetched and decoded once, then shared. Clip files never change. */
 export function decode(src: string) {
   const file = src.split("?")[0]
   let audio = decoded.get(file)
@@ -161,15 +161,18 @@ export function Waveform({
   label?: string
 }) {
   const clip = useClip(src)
-  const [peaks, setPeaks] = React.useState<number[] | null>(null)
+  // Peaks belong to the src they were drawn from; until a new src's arrive, it's flat.
+  const [drawn, setDrawn] = React.useState<{ src: string; peaks: number[] }>()
+  const peaks = drawn?.src === src ? drawn.peaks : null
   const ref = React.useRef<HTMLElement>(null)
   const [{ w, h }, setSize] = React.useState({ w: 0, h: 0 })
   const frame = useBoil(clip.playing)
   const id = React.useId()
 
   React.useEffect(() => {
+    if (!src) return
     let live = true
-    loadPeaks(src, bars).then((p) => live && setPeaks(p))
+    loadPeaks(src, bars).then((p) => live && setDrawn({ src, peaks: p }))
     return () => {
       live = false
     }

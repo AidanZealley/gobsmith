@@ -1,5 +1,13 @@
 import * as React from "react"
-import { AudioLines, Moon, Sun } from "lucide-react"
+import { useMutationState, useQueryClient } from "@tanstack/react-query"
+import {
+  Link,
+  useMatches,
+  useRouter,
+  type ErrorComponentProps,
+} from "@tanstack/react-router"
+import { AudioLines, CircleAlert, Moon, Sun, X } from "lucide-react"
+import { Button } from "@/components/ui/button"
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -9,6 +17,7 @@ import {
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb"
 import { Separator } from "@/components/ui/separator"
+import { Spinner } from "@/components/ui/spinner"
 import {
   Sidebar,
   SidebarContent,
@@ -23,46 +32,42 @@ import {
   SidebarRail,
   SidebarTrigger,
 } from "@/components/ui/sidebar"
-import { Backdrop } from "@/mock/backdrops"
-import { Logo, useColorMode } from "@/mock/shared"
-
-/** A step in the breadcrumb trail; the last one is the current page. */
-export type Crumb = { label: string; go?: () => void }
+import { Backdrop } from "@/components/backdrops"
+import { Logo, useColorMode } from "@/components/shared"
 
 /**
  * The app's frame: a collapsible sidebar (logo, sections, colour mode) and a
  * header with the breadcrumb trail above each page. Collapsed, the sidebar
- * keeps just the mouth and the section icons.
+ * keeps just the mouth and the section icons. Each route that's a step in
+ * the trail names its own (`staticData.crumb`).
  */
-export function AppShell({
-  crumbs,
-  home,
-  children,
-}: {
-  crumbs: Crumb[]
-  home: () => void
-  children: React.ReactNode
-}) {
+export function AppShell({ children }: { children: React.ReactNode }) {
   const mode = useColorMode()
+  const crumbs = useMatches().flatMap((m) =>
+    m.staticData.crumb ? [{ id: m.id, Crumb: m.staticData.crumb }] : []
+  )
   return (
     <SidebarProvider>
       <Sidebar collapsible="icon">
         <SidebarHeader>
-          <button
-            type="button"
-            onClick={home}
+          <Link
+            to="/"
             aria-label="Voices"
             className="flex h-10 items-center rounded-md px-2 outline-none group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0 focus-visible:ring-2 focus-visible:ring-sidebar-ring"
           >
             <Logo />
-          </button>
+          </Link>
         </SidebarHeader>
         <SidebarContent>
           <SidebarGroup>
             <SidebarMenu>
               <SidebarMenuItem>
                 {/* The only section so far: everything is voices. */}
-                <SidebarMenuButton isActive tooltip="Voices" onClick={home}>
+                <SidebarMenuButton
+                  isActive
+                  tooltip="Voices"
+                  render={<Link to="/" />}
+                >
                   <AudioLines />
                   <span>Voices</span>
                 </SidebarMenuButton>
@@ -96,19 +101,11 @@ export function AppShell({
           />
           <Breadcrumb>
             <BreadcrumbList>
-              {crumbs.map((c, i) => (
-                <React.Fragment key={i}>
+              {crumbs.map(({ id, Crumb }, i) => (
+                <React.Fragment key={id}>
                   {i > 0 && <BreadcrumbSeparator />}
                   <BreadcrumbItem>
-                    {i === crumbs.length - 1 || !c.go ? (
-                      <BreadcrumbPage>{c.label}</BreadcrumbPage>
-                    ) : (
-                      <BreadcrumbLink
-                        render={<button type="button" onClick={c.go} />}
-                      >
-                        {c.label}
-                      </BreadcrumbLink>
-                    )}
+                    <Crumb current={i === crumbs.length - 1} />
                   </BreadcrumbItem>
                 </React.Fragment>
               ))}
@@ -118,7 +115,90 @@ export function AppShell({
         <div className="mx-auto w-full max-w-6xl px-6 py-6 md:px-10 md:py-10">
           {children}
         </div>
+        <ErrorBar />
       </SidebarInset>
     </SidebarProvider>
+  )
+}
+
+/** One step in the breadcrumb trail: a link, unless it's where you are. */
+export function Crumb({
+  current,
+  link,
+  children,
+}: {
+  current: boolean
+  /** A `<Link>` to the step's page. */
+  link?: React.ReactElement
+  children: React.ReactNode
+}) {
+  return current || !link ? (
+    <BreadcrumbPage>{children}</BreadcrumbPage>
+  ) : (
+    <BreadcrumbLink render={link}>{children}</BreadcrumbLink>
+  )
+}
+
+/** A page with nothing to show but a sentence: not found, or failed. */
+export function PageMessage({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="flex flex-col items-center gap-4 py-24 text-center text-muted-foreground">
+      {children}
+    </div>
+  )
+}
+
+/** A page still loading, after a moment. */
+export function Pending() {
+  return (
+    <div className="grid place-items-center py-24 text-muted-foreground">
+      <Spinner />
+    </div>
+  )
+}
+
+/** A page that couldn't load, such as the server being down. */
+export function PageError({ error }: ErrorComponentProps) {
+  const router = useRouter()
+  return (
+    <PageMessage>
+      <p>
+        Couldn't load this page:{" "}
+        {error instanceof Error ? error.message : String(error)}
+      </p>
+      <Button variant="outline" onClick={() => void router.invalidate()}>
+        Try again
+      </Button>
+    </PageMessage>
+  )
+}
+
+/**
+ * The last change the server turned down, until it's dismissed. Failed
+ * changes stay in TanStack Query's mutation cache, so that's what this reads.
+ */
+function ErrorBar() {
+  const client = useQueryClient()
+  const failed = useMutationState({
+    filters: { status: "error" },
+    select: (m) => m,
+  }).at(-1)
+  if (!failed) return null
+  return (
+    <div
+      role="alert"
+      className="fixed right-4 bottom-4 z-50 flex max-w-md flex-row items-start gap-3 rounded-lg border bg-background p-3 pl-4 text-sm shadow-lg"
+    >
+      <CircleAlert className="size-4 shrink-0 translate-y-0.5 text-destructive" />
+      <span className="flex-1">{failed.state.error?.message}</span>
+      <Button
+        size="icon-xs"
+        variant="ghost"
+        aria-label="Dismiss"
+        onClick={() => client.getMutationCache().remove(failed)}
+      >
+        <X />
+      </Button>
+    </div>
   )
 }

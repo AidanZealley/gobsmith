@@ -40,13 +40,14 @@ import { Slider } from "@/components/ui/slider"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useHighlightedCode } from "@/hooks/use-highlighted-code"
 import { useIsMobile } from "@/hooks/use-mobile"
-import type { Mood, Voice } from "@/mock/data"
-import { PRESSED } from "@/mock/shared"
-import { moodLabel } from "./voice-kit"
+import { speechId, type Mood, type VoiceSummary as Voice } from "@/api/types"
+import { useQuery } from "@tanstack/react-query"
+import { configQuery } from "@/api/voices"
+import { PRESSED } from "@/components/shared"
 
 /**
- * How an app uses a voice through lipservice: pick the mood and options, and
- * copy a snippet. A dialog on wide screens and a drawer on phones, as in
+ * How an app uses a voice: pick the mood and options, and copy a snippet for
+ * the server's OpenAI-style speech API. A dialog on wide screens and a drawer on phones, as in
  * shadcn's responsive dialog pattern.
  */
 export function UseItDialog({
@@ -73,7 +74,8 @@ export function UseItDialog({
     </Button>
   )
   const title = `Use ${voice.name}`
-  const description = "Apps ask lipservice for the voice by name."
+  const description =
+    "Any OpenAI speech client works: point its base URL at this server."
 
   if (!mobile)
     return (
@@ -108,10 +110,6 @@ export function UseItDialog({
   )
 }
 
-/** The name an app asks lipservice for. */
-const voiceName = (voice: Voice, mood: Mood) =>
-  mood.id === "base" ? voice.id : `${voice.id}/${mood.id}`
-
 type Format = "mp3" | "wav" | "pcm"
 const LANGS = {
   curl: { label: "curl", highlight: "bash" },
@@ -126,9 +124,19 @@ function UsePanel({ voice, initialMood }: { voice: Voice; initialMood: Mood }) {
   const [speed, setSpeed] = React.useState(1)
   const [input, setInput] = React.useState("Hello there.")
   const [lang, setLang] = React.useState<Lang>("curl")
-  const mood = voice.moods.find((m) => m.id === moodId) ?? voice.moods[0]
-  const options = { voice: voiceName(voice, mood), input, format, speed }
-  const moods = voice.moods.map((m) => ({ value: m.id, label: moodLabel(m) }))
+  const { data: config } = useQuery(configQuery)
+  // Apps only get moods with a clip.
+  const usable = voice.moods.filter((m) => m.clip)
+  const mood = usable.find((m) => m.id === moodId) ?? usable[0]
+  const options = {
+    base: `${window.location.origin}/v1`,
+    key: !!config?.apiKeyRequired,
+    voice: speechId(voice, mood),
+    input,
+    format,
+    speed,
+  }
+  const moods = usable.map((m) => ({ value: m.id, label: m.name }))
 
   return (
     <div className="@container flex flex-col gap-6">
@@ -206,8 +214,8 @@ function UsePanel({ voice, initialMood }: { voice: Voice; initialMood: Mood }) {
 
       <p className="text-sm text-muted-foreground">
         pcm is raw 24 kHz audio, the best choice for playing as it streams. Each
-        paragraph is read in its own call, anchored to the mood's reference
-        clip, so long text doesn't drift.
+        sentence is read on its own, anchored to the mood's reference clip, so
+        long text doesn't drift.
       </p>
     </div>
   )
@@ -299,7 +307,14 @@ function copy(text: string) {
 
 function snippet(
   lang: Lang,
-  o: { voice: string; input: string; format: Format; speed: number }
+  o: {
+    base: string
+    key: boolean
+    voice: string
+    input: string
+    format: Format
+    speed: number
+  }
 ) {
   const body: Record<string, unknown> = {
     model: "gobsmith",
@@ -311,30 +326,39 @@ function snippet(
   const out = `speech.${o.format}`
   switch (lang) {
     case "curl":
-      return `curl http://lipservice:4330/v1/audio/speech \\
-  -H "Authorization: Bearer $LIPSERVICE_TOKEN" \\
-  -H "Content-Type: application/json" \\
-  -d '${JSON.stringify(body, null, 2).replace(/\n/g, "\n  ")}' \\
-  --output ${out}`
+      return [
+        `curl ${o.base}/audio/speech \\`,
+        o.key && `  -H "Authorization: Bearer $GOBSMITH_API_KEY" \\`,
+        `  -H "Content-Type: application/json" \\`,
+        `  -d '${JSON.stringify(body, null, 2).replace(/\n/g, "\n  ")}' \\`,
+        `  --output ${out}`,
+      ]
+        .filter(Boolean)
+        .join("\n")
     case "js":
-      return `const res = await fetch("http://lipservice:4330/v1/audio/speech", {
-  method: "POST",
-  headers: {
-    Authorization: \`Bearer \${process.env.LIPSERVICE_TOKEN}\`,
-    "Content-Type": "application/json",
-  },
-  body: JSON.stringify(${JSON.stringify(body, null, 2).replace(/\n/g, "\n  ")}),
-})
-// Audio streams as it's generated: res.body is a ReadableStream.`
+      return [
+        `const res = await fetch("${o.base}/audio/speech", {`,
+        `  method: "POST",`,
+        `  headers: {`,
+        o.key &&
+          `    Authorization: \`Bearer \${process.env.GOBSMITH_API_KEY}\`,`,
+        `    "Content-Type": "application/json",`,
+        `  },`,
+        `  body: JSON.stringify(${JSON.stringify(body, null, 2).replace(/\n/g, "\n  ")}),`,
+        `})`,
+        `// Audio streams as it's generated: res.body is a ReadableStream.`,
+      ]
+        .filter(Boolean)
+        .join("\n")
     case "python": {
       const extra = [
         o.format !== "mp3" ? `    response_format="${o.format}",` : "",
         o.speed !== 1 ? `    speed=${o.speed},` : "",
       ].filter(Boolean)
-      return `from openai import OpenAI
+      return `${o.key ? "import os\n" : ""}from openai import OpenAI
 
-# lipservice speaks OpenAI's audio API.
-client = OpenAI(base_url="http://lipservice:4330/v1", api_key=LIPSERVICE_TOKEN)
+# Gobsmith speaks OpenAI's audio API.
+client = OpenAI(base_url="${o.base}", api_key=${o.key ? 'os.environ["GOBSMITH_API_KEY"]' : '"none"'})
 
 with client.audio.speech.with_streaming_response.create(
     model="gobsmith",
