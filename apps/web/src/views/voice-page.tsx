@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { baseOf, needsRecast, type Voice } from "@/api/types"
 import { Monogram, RecastBadge, SourceBadge } from "@/components/shared"
+import { count } from "@/lib/utils"
 import { UseItDialog } from "./use-it"
 import { useLine } from "./voice-kit"
 import { MoodMenu, NewMoodDialog, VoiceMenu } from "./voice-menu"
@@ -163,8 +164,6 @@ export function VoicePage({ voice }: { voice: Voice }) {
     </div>
   )
 }
-
-const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`
 
 const created = (t: number) =>
   new Date(t * 1000).toLocaleDateString(undefined, {

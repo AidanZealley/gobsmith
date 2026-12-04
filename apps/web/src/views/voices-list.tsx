@@ -36,6 +36,7 @@ import { voicesQuery } from "@/api/voices"
 import { Badge } from "@/components/ui/badge"
 import { useClip } from "@/components/player"
 import { Monogram, SourceBadge } from "@/components/shared"
+import { count } from "@/lib/utils"
 import { UseItDialog } from "./use-it"
 import { VoiceMenu } from "./voice-menu"
 
@@ -281,12 +282,12 @@ function VoiceTile({
         <span className="max-w-full truncate leading-6 font-semibold">
           {voice.name}
         </span>
-        <span className="@max-md:hidden text-sm text-muted-foreground">
+        <span className="text-sm text-muted-foreground @max-md:hidden">
           {!published
             ? "No clip chosen yet"
             : moods === 0
               ? "No voice moods"
-              : `${moods} voice ${moods === 1 ? "mood" : "moods"}`}
+              : count(moods, "voice mood")}
         </span>
         <span className="flex flex-row gap-1.5">
           <SourceBadge voice={voice} />
