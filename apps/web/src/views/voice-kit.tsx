@@ -1,5 +1,6 @@
 import * as React from "react"
-import { baseOf, speechId, type Mood, type Voice } from "@/api/types"
+import { baseOf, speechId, type Mood, type VoiceSummary } from "@/api/types"
+import { api, useChange } from "@/api/voices"
 import { usePlayer } from "@/components/player"
 
 /**
@@ -17,10 +18,48 @@ type Spoken = { src: string; seconds: number }
  * spoken. A mood that hasn't said the current line yet asks the server first
  * (the same speech apps get), then plays it.
  */
-export function useLine(voice: Voice) {
-  const player = usePlayer()
-  const [text, setText] = React.useState(SAMPLE_TEXT)
+export function useLine(voice: VoiceSummary) {
+  const [draft, setDraft] = React.useState<string | null>(null)
+  const saved = voice.sample_text ?? SAMPLE_TEXT
+  const text = draft ?? saved
+  const change = useChange()
   const [moodId, setMoodId] = React.useState("base")
+  const samples = useSamples(voice, text)
+  const { moods, srcFor, play } = samples
+  const mood = moods.find((m) => m.id === moodId) ?? baseOf(voice)
+  return {
+    ...samples,
+    voice,
+    text,
+    setText: setDraft,
+    canSave: text.trim() !== saved,
+    saving: change.isPending,
+    save: () =>
+      change.mutate(() => api.patchVoice(voice.id, { sample_text: text }), {
+        onSuccess: () => setDraft(null),
+      }),
+    mood,
+    src: srcFor(mood),
+    seconds: samples.secondsFor(mood),
+    play: () => void play(mood),
+    playMood(m: Mood) {
+      setMoodId(m.id)
+      void play(m)
+    },
+  }
+}
+
+export const useVoicePreview = (voice: VoiceSummary) =>
+  useSamples(voice, voice.sample_text ?? SAMPLE_TEXT)
+
+function useSamples(voice: VoiceSummary, text: string) {
+  const player = usePlayer()
+  const lifetime = React.useRef<AbortController | null>(null)
+  React.useEffect(() => {
+    const controller = new AbortController()
+    lifetime.current = controller
+    return () => controller.abort()
+  }, [])
   // Spoken lines by mood clip and text, so a new clip or an edit is a new line.
   const [spoken, setSpoken] = React.useState<Map<string, Spoken>>(
     () => new Map()
@@ -28,44 +67,37 @@ export function useLine(voice: Voice) {
   const [busy, setBusy] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
   const moods = voice.moods.filter((m) => m.clip)
-  const mood = moods.find((m) => m.id === moodId) ?? baseOf(voice)
-  const key = (m: Mood) => `${m.id}\n${m.clip}\n${text.trim()}`
+  const key = (m: Mood) => `${m.id}\n${m.clip}\n${voice.lang}\n${text.trim()}`
 
   const play = async (m: Mood) => {
     const done = spoken.get(key(m))
     if (done) return player.toggle(done.src)
+    const signal = lifetime.current?.signal
+    if (!signal || signal.aborted || busy || !m.clip || !text.trim()) return
     setBusy(true)
     setError(null)
     try {
-      const line = await speak(speechId(voice, m), text)
+      const line = await speak(speechId(voice, m), text.trim(), signal)
+      if (signal.aborted) return
+      signal.addEventListener("abort", () => URL.revokeObjectURL(line.src), {
+        once: true,
+      })
       setSpoken((s) => new Map(s).set(key(m), line))
       player.toggle(line.src)
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      if (!signal.aborted) setError(e instanceof Error ? e.message : String(e))
     } finally {
-      setBusy(false)
+      if (!signal.aborted) setBusy(false)
     }
   }
 
-  const current = spoken.get(key(mood))
   return {
-    voice,
     moods,
-    text,
-    setText,
-    mood,
-    /** The current mood's spoken line, or "" until it's spoken. */
-    src: current?.src ?? "",
-    seconds: current?.seconds ?? null,
     srcFor: (m: Mood) => spoken.get(key(m))?.src ?? "",
+    secondsFor: (m: Mood) => spoken.get(key(m))?.seconds ?? null,
     busy,
     error,
-    play: () => void play(mood),
-    /** Load a mood into the player and play it. */
-    playMood(m: Mood) {
-      setMoodId(m.id)
-      void play(m)
-    },
+    play,
   }
 }
 export type Line = ReturnType<typeof useLine>
@@ -75,9 +107,14 @@ export type Line = ReturnType<typeof useLine>
  * header; once it's all here, the real lengths go in, so the browser can
  * show its duration and seek.
  */
-async function speak(voice: string, input: string): Promise<Spoken> {
+async function speak(
+  voice: string,
+  input: string,
+  signal: AbortSignal
+): Promise<Spoken> {
   const res = await fetch("/api/speech", {
     method: "POST",
+    signal,
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ voice, input, response_format: "wav" }),
   })
@@ -89,6 +126,7 @@ async function speak(voice: string, input: string): Promise<Spoken> {
   const view = new DataView(wav)
   view.setUint32(4, wav.byteLength - 8, true)
   view.setUint32(40, wav.byteLength - 44, true)
+  signal.throwIfAborted()
   return {
     src: URL.createObjectURL(new Blob([wav], { type: "audio/wav" })),
     seconds: (wav.byteLength - 44) / (24000 * 2),
@@ -100,7 +138,7 @@ async function speak(voice: string, input: string): Promise<Spoken> {
  * moods, the parts of its prompt the base prompt doesn't have; for recorded
  * ones, what it says.
  */
-export function moodGist(voice: Voice, mood: Mood) {
+export function moodGist(voice: VoiceSummary, mood: Mood) {
   if (voice.kind === "recorded") return `Recorded saying “${mood.text}”`
   const parts = (prompt: string | null) =>
     (prompt ?? "")

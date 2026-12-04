@@ -91,7 +91,12 @@ export type Changed = Voice | { deleted: string }
 export const api = {
   patchVoice: (
     id: string,
-    patch: { name?: string; favourite?: boolean; lang?: string }
+    patch: {
+      name?: string
+      favourite?: boolean
+      lang?: string
+      sample_text?: string
+    }
   ) => send<Voice>("PATCH", `/api/voices/${id}`, patch),
   /** The voice, its moods and all their audio. Apps lose it at once. */
   deleteVoice: (id: string) =>
