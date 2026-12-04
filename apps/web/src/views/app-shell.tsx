@@ -1,5 +1,11 @@
 import * as React from "react"
 import { useMutationState, useQueryClient } from "@tanstack/react-query"
+import {
+  Link,
+  useMatches,
+  useRouter,
+  type ErrorComponentProps,
+} from "@tanstack/react-router"
 import { AudioLines, CircleAlert, Moon, Sun, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
@@ -11,6 +17,7 @@ import {
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb"
 import { Separator } from "@/components/ui/separator"
+import { Spinner } from "@/components/ui/spinner"
 import {
   Sidebar,
   SidebarContent,
@@ -28,43 +35,39 @@ import {
 import { Backdrop } from "@/components/backdrops"
 import { Logo, useColorMode } from "@/components/shared"
 
-/** A step in the breadcrumb trail; the last one is the current page. */
-export type Crumb = { label: string; go?: () => void }
-
 /**
  * The app's frame: a collapsible sidebar (logo, sections, colour mode) and a
  * header with the breadcrumb trail above each page. Collapsed, the sidebar
- * keeps just the mouth and the section icons.
+ * keeps just the mouth and the section icons. Each route that's a step in
+ * the trail names its own (`staticData.crumb`).
  */
-export function AppShell({
-  crumbs,
-  home,
-  children,
-}: {
-  crumbs: Crumb[]
-  home: () => void
-  children: React.ReactNode
-}) {
+export function AppShell({ children }: { children: React.ReactNode }) {
   const mode = useColorMode()
+  const crumbs = useMatches().flatMap((m) =>
+    m.staticData.crumb ? [{ id: m.id, Crumb: m.staticData.crumb }] : []
+  )
   return (
     <SidebarProvider>
       <Sidebar collapsible="icon">
         <SidebarHeader>
-          <button
-            type="button"
-            onClick={home}
+          <Link
+            to="/"
             aria-label="Voices"
             className="flex h-10 items-center rounded-md px-2 outline-none group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0 focus-visible:ring-2 focus-visible:ring-sidebar-ring"
           >
             <Logo />
-          </button>
+          </Link>
         </SidebarHeader>
         <SidebarContent>
           <SidebarGroup>
             <SidebarMenu>
               <SidebarMenuItem>
                 {/* The only section so far: everything is voices. */}
-                <SidebarMenuButton isActive tooltip="Voices" onClick={home}>
+                <SidebarMenuButton
+                  isActive
+                  tooltip="Voices"
+                  render={<Link to="/" />}
+                >
                   <AudioLines />
                   <span>Voices</span>
                 </SidebarMenuButton>
@@ -98,19 +101,11 @@ export function AppShell({
           />
           <Breadcrumb>
             <BreadcrumbList>
-              {crumbs.map((c, i) => (
-                <React.Fragment key={i}>
+              {crumbs.map(({ id, Crumb }, i) => (
+                <React.Fragment key={id}>
                   {i > 0 && <BreadcrumbSeparator />}
                   <BreadcrumbItem>
-                    {i === crumbs.length - 1 || !c.go ? (
-                      <BreadcrumbPage>{c.label}</BreadcrumbPage>
-                    ) : (
-                      <BreadcrumbLink
-                        render={<button type="button" onClick={c.go} />}
-                      >
-                        {c.label}
-                      </BreadcrumbLink>
-                    )}
+                    <Crumb current={i === crumbs.length - 1} />
                   </BreadcrumbItem>
                 </React.Fragment>
               ))}
@@ -123,6 +118,58 @@ export function AppShell({
         <ErrorBar />
       </SidebarInset>
     </SidebarProvider>
+  )
+}
+
+/** One step in the breadcrumb trail: a link, unless it's where you are. */
+export function Crumb({
+  current,
+  link,
+  children,
+}: {
+  current: boolean
+  /** A `<Link>` to the step's page. */
+  link?: React.ReactElement
+  children: React.ReactNode
+}) {
+  return current || !link ? (
+    <BreadcrumbPage>{children}</BreadcrumbPage>
+  ) : (
+    <BreadcrumbLink render={link}>{children}</BreadcrumbLink>
+  )
+}
+
+/** A page with nothing to show but a sentence: not found, or failed. */
+export function PageMessage({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="flex flex-col items-center gap-4 py-24 text-center text-muted-foreground">
+      {children}
+    </div>
+  )
+}
+
+/** A page still loading, after a moment. */
+export function Pending() {
+  return (
+    <div className="grid place-items-center py-24 text-muted-foreground">
+      <Spinner />
+    </div>
+  )
+}
+
+/** A page that couldn't load, such as the server being down. */
+export function PageError({ error }: ErrorComponentProps) {
+  const router = useRouter()
+  return (
+    <PageMessage>
+      <p>
+        Couldn't load this page:{" "}
+        {error instanceof Error ? error.message : String(error)}
+      </p>
+      <Button variant="outline" onClick={() => void router.invalidate()}>
+        Try again
+      </Button>
+    </PageMessage>
   )
 }
 

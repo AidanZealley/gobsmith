@@ -33,6 +33,8 @@ export type Round = {
   line: string
   /** Pinned from an earlier take. */
   seed: number | null
+  /** How freely the model sampled: lower is steadier, higher more varied. */
+  temperature: number
   takes: Take[]
 }
 

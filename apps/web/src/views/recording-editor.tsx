@@ -1,4 +1,5 @@
 import * as React from "react"
+import { useNavigate } from "@tanstack/react-router"
 import { Mic, ScrollText, Trash2, TriangleAlert, Upload } from "lucide-react"
 import { cn } from "cn"
 import { Badge } from "@/components/ui/badge"
@@ -17,11 +18,11 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip"
-import { go } from "@/lib/route"
 import { PlayButton } from "@/components/player"
 import { SimilarityBadge, UseButton } from "@/components/shared"
 import { MoodPicker } from "./composer"
 import { VoiceName } from "./forge"
+import { useOpenAtLatest } from "./voice-kit"
 import { NewMoodDialog, VoiceMenu } from "./voice-menu"
 import {
   RecordBar,
@@ -53,10 +54,7 @@ export function RecordingEditor({
   const [recording, setRecording] = React.useState(false)
   const recordings = voice.recordings.filter((r) => r.mood === moodId)
 
-  // Open on the latest recording, as a chat would.
-  React.useEffect(() => {
-    window.scrollTo({ top: document.body.scrollHeight })
-  }, [moodId])
+  useOpenAtLatest(moodId)
   const add = (source: Recording["source"], file: Blob, filename: string) =>
     change.mutate(
       () =>
@@ -190,6 +188,7 @@ function RecordingView({
 }) {
   const change = useChange()
   const remove = useChange<Changed>()
+  const navigate = useNavigate()
   const mood = voice.moods.find((m) => m.id === moodId)!
   const clips = r.sentences.filter((s) => s.usable)
   // A sentence of it is a mood's clip: the server won't remove it.
@@ -217,7 +216,7 @@ function RecordingView({
                   remove.mutate(() => api.removeRecording(r.id), {
                     // It was an unpublished voice's last recording.
                     onSuccess: (c) =>
-                      "deleted" in c && go({ name: "home" }, { replace: true }),
+                      "deleted" in c && navigate({ to: "/", replace: true }),
                   })
                 }
               />

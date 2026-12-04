@@ -1,4 +1,6 @@
 import * as React from "react"
+import { useSuspenseQuery } from "@tanstack/react-query"
+import { getRouteApi, Link } from "@tanstack/react-router"
 import {
   ArrowDownWideNarrow,
   Heart,
@@ -30,7 +32,7 @@ import {
   isPublished,
   type VoiceSummary as Voice,
 } from "@/api/types"
-import { useVoices } from "@/api/voices"
+import { voicesQuery } from "@/api/voices"
 import { Badge } from "@/components/ui/badge"
 import { useClip } from "@/components/player"
 import { Monogram, SourceBadge } from "@/components/shared"
@@ -40,12 +42,14 @@ import { VoiceMenu } from "./voice-menu"
 /**
  * The voice library's home: all voices or just favourites, a search with
  * filter and sort, and a tile per voice. A tile opens the voice's page;
- * hovering it shows play on the avatar and a menu to edit or use it.
+ * hovering it shows play on the avatar and a menu to edit or use it. What's
+ * shown is the URL's (see routes/index.tsx), so it survives going back.
  */
 
-type Tab = "all" | "favourites"
-type Kind = "designed" | "recorded"
-type Sort = "newest" | "name" | "moods"
+const route = getRouteApi("/")
+type Search = ReturnType<typeof route.useSearch>
+type Kind = Search["kinds"][number]
+type Sort = Search["sort"]
 
 const SORTS: Record<
   Sort,
@@ -60,47 +64,38 @@ const SORTS: Record<
   },
 }
 
-export function VoicesList({
-  open,
-  edit,
-  create,
-}: {
-  open: (voice: Voice) => void
-  edit: (id: string) => void
-  create: () => void
-}) {
-  const { data: voices = [], isPending } = useVoices()
-  const [tab, setTab] = React.useState<Tab>("all")
-  const [query, setQuery] = React.useState("")
-  const [kinds, setKinds] = React.useState<Set<Kind>>(() => new Set())
-  const [sort, setSort] = React.useState<Sort>("newest")
+export function VoicesList() {
+  const { data: voices } = useSuspenseQuery(voicesQuery)
+  const { tab, q: query, kinds, sort } = route.useSearch()
+  const navigate = route.useNavigate()
+  // Refining the list replaces the entry: back leaves the library.
+  const set = (patch: Partial<Search>) =>
+    navigate({ search: (s) => ({ ...s, ...patch }), replace: true })
 
   const shown = voices
     .filter((v) => tab === "all" || v.favourite)
-    .filter((v) => !kinds.size || kinds.has(v.kind))
+    .filter((v) => !kinds.length || kinds.includes(v.kind))
     .filter((v) => v.name.toLowerCase().includes(query.trim().toLowerCase()))
     .sort(SORTS[sort].compare)
 
   const toggleKind = (k: Kind, on: boolean) =>
-    setKinds((s) => {
-      const next = new Set(s)
-      if (on) next.add(k)
-      else next.delete(k)
-      return next
-    })
+    set({ kinds: on ? [...kinds, k] : kinds.filter((x) => x !== k) })
 
   return (
     <div className="flex flex-col gap-6">
       <h1 className="text-3xl font-semibold tracking-tight">Voices</h1>
 
       <div className="flex flex-row items-center justify-between gap-3">
-        <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)}>
+        <Tabs
+          value={tab}
+          onValueChange={(v) => set({ tab: v as Search["tab"] })}
+        >
           <TabsList>
             <TabsTrigger value="all">All voices</TabsTrigger>
             <TabsTrigger value="favourites">Favourites</TabsTrigger>
           </TabsList>
         </Tabs>
-        <Button onClick={create}>
+        <Button nativeButton={false} render={<Link to="/new" />}>
           <Plus /> Create voice
         </Button>
       </div>
@@ -112,7 +107,7 @@ export function VoicesList({
             placeholder="Search voices"
             aria-label="Search voices"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => set({ q: e.target.value })}
             className="h-10 bg-background pl-9"
           />
         </div>
@@ -126,9 +121,9 @@ export function VoicesList({
               >
                 <ListFilter />
                 <span className="max-sm:hidden">Filters</span>
-                {kinds.size > 0 && (
+                {kinds.length > 0 && (
                   <span className="text-muted-foreground tabular-nums">
-                    {kinds.size}
+                    {kinds.length}
                   </span>
                 )}
               </Button>
@@ -137,13 +132,13 @@ export function VoicesList({
           <DropdownMenuContent align="end" className="w-44">
             <DropdownMenuLabel>Made by</DropdownMenuLabel>
             <DropdownMenuCheckboxItem
-              checked={kinds.has("designed")}
+              checked={kinds.includes("designed")}
               onCheckedChange={(on) => toggleKind("designed", on)}
             >
               Designed
             </DropdownMenuCheckboxItem>
             <DropdownMenuCheckboxItem
-              checked={kinds.has("recorded")}
+              checked={kinds.includes("recorded")}
               onCheckedChange={(on) => toggleKind("recorded", on)}
             >
               Recorded
@@ -167,7 +162,7 @@ export function VoicesList({
             <DropdownMenuLabel>Sort by</DropdownMenuLabel>
             <DropdownMenuRadioGroup
               value={sort}
-              onValueChange={(v) => setSort(v as Sort)}
+              onValueChange={(v) => set({ sort: v as Sort })}
             >
               {(Object.keys(SORTS) as Sort[]).map((s) => (
                 <DropdownMenuRadioItem key={s} value={s}>
@@ -186,43 +181,35 @@ export function VoicesList({
               key={v.id}
               voice={v}
               badge={tab === "all" && !!v.favourite}
-              open={() => open(v)}
-              edit={() => edit(v.id)}
             />
           ))}
         </ul>
       ) : (
-        !isPending && (
-          <p className="py-16 text-center text-sm text-muted-foreground">
-            {!voices.length
-              ? "No voices yet. Create one to get started."
-              : tab === "favourites" && !query && !kinds.size
-                ? "No favourites yet. Add one from a voice's menu."
-                : "No voices match."}
-          </p>
-        )
+        <p className="py-16 text-center text-sm text-muted-foreground">
+          {!voices.length
+            ? "No voices yet. Create one to get started."
+            : tab === "favourites" && !query && !kinds.length
+              ? "No favourites yet. Add one from a voice's menu."
+              : "No voices match."}
+        </p>
       )}
     </div>
   )
 }
 
 /**
- * One voice. The whole tile opens its page (or its editor, while it's a
- * draft); play (on the avatar) and the menu sit above that. On wide screens
+ * One voice. The whole tile links to its page (a draft's sends you on to
+ * its editor); play (on the avatar) and the menu sit above that. On wide screens
  * they show on hover; on narrow ones they're always there, at the end of the
  * row.
  */
 function VoiceTile({
   voice,
   badge,
-  open,
-  edit,
 }: {
   voice: Voice
   /** Mark it as a favourite, for lists that mix favourites with the rest. */
   badge: boolean
-  open: () => void
-  edit: () => void
 }) {
   const published = isPublished(voice)
   const base = baseOf(voice)
@@ -241,9 +228,9 @@ function VoiceTile({
           "before:absolute before:inset-0 before:-z-10 before:animate-pulse before:rounded-3xl before:bg-muted"
       )}
     >
-      <button
-        type="button"
-        onClick={open}
+      <Link
+        to="/voices/$voiceId"
+        params={{ voiceId: voice.id }}
         aria-label={`Open ${voice.name}`}
         className="absolute inset-0 rounded-3xl"
       />
@@ -321,7 +308,11 @@ function VoiceTile({
           {clip.playing ? <Pause /> : <Play />}
         </Button>
         <VoiceMenu voice={voice} open={menu} onOpenChange={setMenu}>
-          <DropdownMenuItem onClick={edit}>
+          <DropdownMenuItem
+            render={
+              <Link to="/voices/$voiceId/edit" params={{ voiceId: voice.id }} />
+            }
+          >
             <Pencil /> Edit
           </DropdownMenuItem>
           <DropdownMenuItem

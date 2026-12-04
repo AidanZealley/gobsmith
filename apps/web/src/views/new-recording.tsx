@@ -1,4 +1,5 @@
 import * as React from "react"
+import { useNavigate } from "@tanstack/react-router"
 import { AudioLines, Mic, Trash2, TriangleAlert, Upload } from "lucide-react"
 import type { Voice } from "@/api/types"
 import { api, useChange, type Changed } from "@/api/voices"
@@ -16,15 +17,15 @@ export function NewRecording({
   voice,
   onCreated,
   onGone,
-  onContinue,
 }: {
   /** Undefined until the first recording creates it. */
   voice: Voice | undefined
-  onCreated: (id: string) => void
+  /** The first recording made the voice. */
+  onCreated?: (id: string) => void
   /** Its last recording was removed, and the voice with it. */
-  onGone: () => void
-  onContinue: (id: string) => void
+  onGone?: () => void
 }) {
+  const navigate = useNavigate()
   const change = useChange()
   const remove = useChange<Changed>()
   // The name, until the first recording creates the voice with it.
@@ -50,7 +51,7 @@ export function NewRecording({
         )
         .catch(() => null)
       if (!v) return
-      if (!id) onCreated(v.id)
+      if (!id) onCreated?.(v.id)
       id = v.id
     }
   }
@@ -177,7 +178,7 @@ export function NewRecording({
                   disabled={remove.isPending}
                   onClick={() =>
                     remove.mutate(() => api.removeRecording(r.id), {
-                      onSuccess: (c) => "deleted" in c && onGone(),
+                      onSuccess: (c) => "deleted" in c && onGone?.(),
                     })
                   }
                 >
@@ -189,7 +190,13 @@ export function NewRecording({
           <div className="mt-auto flex flex-row items-center justify-end gap-3 border-t pt-4">
             <Button
               disabled={!voice || !recordings.some((r) => r.status === "ready")}
-              onClick={() => voice && onContinue(voice.id)}
+              onClick={() =>
+                voice &&
+                navigate({
+                  to: "/voices/$voiceId/edit",
+                  params: { voiceId: voice.id },
+                })
+              }
             >
               Choose clips
             </Button>

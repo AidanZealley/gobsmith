@@ -1,7 +1,7 @@
 import { Card } from "@/components/ui/card"
 import { MOUTH_NAMES, MouthDoodle } from "@/components/mouths"
 
-/** Review sheet for the mouth doodles, at /#mouths. Delete once they're settled. */
+/** Review sheet for the mouth doodles, at /mouths. Delete once they're settled. */
 export function MouthsGallery() {
   return (
     <div className="mx-auto grid max-w-3xl grid-cols-2 gap-3 sm:grid-cols-3">

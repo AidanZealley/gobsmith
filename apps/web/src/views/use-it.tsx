@@ -41,7 +41,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useHighlightedCode } from "@/hooks/use-highlighted-code"
 import { useIsMobile } from "@/hooks/use-mobile"
 import { speechId, type Mood, type VoiceSummary as Voice } from "@/api/types"
-import { useConfig } from "@/api/voices"
+import { useQuery } from "@tanstack/react-query"
+import { configQuery } from "@/api/voices"
 import { PRESSED } from "@/components/shared"
 
 /**
@@ -123,7 +124,7 @@ function UsePanel({ voice, initialMood }: { voice: Voice; initialMood: Mood }) {
   const [speed, setSpeed] = React.useState(1)
   const [input, setInput] = React.useState("Hello there.")
   const [lang, setLang] = React.useState<Lang>("curl")
-  const { data: config } = useConfig()
+  const { data: config } = useQuery(configQuery)
   // Apps only get moods with a clip.
   const usable = voice.moods.filter((m) => m.clip)
   const mood = usable.find((m) => m.id === moodId) ?? usable[0]

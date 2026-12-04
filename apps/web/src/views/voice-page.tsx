@@ -1,4 +1,5 @@
 import * as React from "react"
+import { Link, useNavigate } from "@tanstack/react-router"
 import { Pencil, Plus } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -15,15 +16,16 @@ import { PlayerBar, PlayerPanel } from "./voice-player"
  * the moods built from it. The right is the player: a card on wide screens, a
  * bar along the bottom on narrow ones.
  */
-export function VoicePage({
-  voice,
-  edit,
-}: {
-  voice: Voice
-  /** Open the editor, on one mood or the base voice. */
-  edit: (moodId?: string) => void
-}) {
+export function VoicePage({ voice }: { voice: Voice }) {
   const line = useLine(voice)
+  const navigate = useNavigate()
+  /** The editor, on one mood or the base voice. */
+  const editor = (mood = "base") =>
+    ({
+      to: "/voices/$voiceId/edit",
+      params: { voiceId: voice.id },
+      search: { mood },
+    }) as const
   // Add mood names it here, then opens the editor on it.
   const [naming, setNaming] = React.useState(false)
   const base = baseOf(voice)
@@ -37,7 +39,11 @@ export function VoicePage({
     <div className="flex flex-col gap-10 max-lg:pb-28">
       <div className="flex flex-row items-center justify-end gap-2">
         <div className="flex flex-row gap-2">
-          <Button variant="outline" onClick={() => edit()}>
+          <Button
+            variant="outline"
+            nativeButton={false}
+            render={<Link {...editor()} />}
+          >
             <Pencil /> Edit
           </Button>
           <UseItDialog voice={voice} mood={base} />
@@ -112,7 +118,8 @@ export function VoicePage({
                     <Button
                       variant="ghost"
                       size="sm"
-                      onClick={() => edit(m.id)}
+                      nativeButton={false}
+                      render={<Link {...editor(m.id)} />}
                     >
                       <Pencil /> Edit
                     </Button>
@@ -140,7 +147,7 @@ export function VoicePage({
               voice={voice}
               open={naming}
               onOpenChange={setNaming}
-              onCreated={(m) => edit(m.id)}
+              onCreated={(m) => void navigate(editor(m.id))}
             />
           </section>
         </div>

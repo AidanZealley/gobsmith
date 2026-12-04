@@ -5,6 +5,7 @@ import {
   Pin,
   Plus,
   ScrollText,
+  Thermometer,
   TriangleAlert,
   X,
 } from "lucide-react"
@@ -33,6 +34,7 @@ import {
   PopoverTitle,
   PopoverTrigger,
 } from "@/components/ui/popover"
+import { Slider } from "@/components/ui/slider"
 import { Textarea } from "@/components/ui/textarea"
 import {
   Tooltip,
@@ -56,7 +58,11 @@ export type Draft = {
   /** The take whose seed the next round keeps, if one was loaded. */
   from: Take | null
   line: string
+  temperature: number
 }
+
+/** The server's, and what the model was tuned with. */
+export const DEFAULT_TEMPERATURE = 0.9
 
 /**
  * The composer: which mood you're working on, trait chips that write into the
@@ -170,6 +176,10 @@ export function Composer({
 
       <InputGroupAddon align="block-end" className="gap-2 px-2 pt-2">
         <ScriptButton line={draft.line} onLine={(line) => set({ line })} />
+        <TemperatureButton
+          value={draft.temperature}
+          onValue={(temperature) => set({ temperature })}
+        />
         <Counter length={draft.text.length} />
         <InputGroupButton
           size="icon-sm"
@@ -354,6 +364,69 @@ function ScriptButton({
           }}
         >
           Save
+        </Button>
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+/** How freely the model samples the next round's takes. */
+function TemperatureButton({
+  value,
+  onValue,
+}: {
+  value: number
+  onValue: (value: number) => void
+}) {
+  const changed = value !== DEFAULT_TEMPERATURE
+  return (
+    <Popover>
+      <PopoverTrigger
+        render={
+          <InputGroupButton
+            size="sm"
+            variant={changed ? "secondary" : "outline"}
+            className="text-foreground tabular-nums"
+            aria-label={`Temperature ${value}`}
+          />
+        }
+      >
+        <Thermometer /> {value.toFixed(2)}
+      </PopoverTrigger>
+      <PopoverContent align="start" side="top" className="w-80 gap-4">
+        <PopoverHeader>
+          <PopoverTitle>Temperature</PopoverTitle>
+          <PopoverDescription className="text-xs">
+            Lower keeps takes steady and alike. Higher makes them more varied
+            and expressive, and more likely to slip. With a pinned seed, it sets
+            how far a take strays from the one it came from.
+          </PopoverDescription>
+        </PopoverHeader>
+        <div className="flex flex-row items-center gap-3">
+          <Slider
+            aria-label="Temperature"
+            min={0.3}
+            max={1.5}
+            step={0.05}
+            value={[value]}
+            // Steps of 0.05 drift in floating point (0.8500000000000001).
+            onValueChange={(v) =>
+              onValue(Math.round((Array.isArray(v) ? v[0] : v) * 100) / 100)
+            }
+            className="flex-1"
+          />
+          <span className="w-9 text-right text-sm tabular-nums">
+            {value.toFixed(2)}
+          </span>
+        </div>
+        <Button
+          size="sm"
+          variant="outline"
+          className="self-end"
+          disabled={!changed}
+          onClick={() => onValue(DEFAULT_TEMPERATURE)}
+        >
+          Reset to {DEFAULT_TEMPERATURE}
         </Button>
       </PopoverContent>
     </Popover>

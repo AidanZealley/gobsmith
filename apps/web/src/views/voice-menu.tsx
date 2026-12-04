@@ -1,4 +1,6 @@
 import * as React from "react"
+import { useQuery } from "@tanstack/react-query"
+import { useNavigate } from "@tanstack/react-router"
 import {
   EllipsisVertical,
   Heart,
@@ -36,8 +38,7 @@ import {
   type Mood,
   type VoiceSummary as Voice,
 } from "@/api/types"
-import { api, useChange, useConfig } from "@/api/voices"
-import { go } from "@/lib/route"
+import { api, configQuery, useChange } from "@/api/voices"
 
 /**
  * Everything you can do to a voice as a whole: favourite it, rename it, set
@@ -61,7 +62,8 @@ export function VoiceMenu({
   const change = useChange()
   const remove = useChange<{ deleted: string }>()
   const [dialog, setDialog] = React.useState<"rename" | "delete" | null>(null)
-  const langs = useConfig().data?.langs ?? [voice.lang]
+  const langs = useQuery(configQuery).data?.langs ?? [voice.lang]
+  const navigate = useNavigate()
   const close = (o: boolean) => !o && setDialog(null)
 
   return (
@@ -157,7 +159,7 @@ export function VoiceMenu({
           remove.mutate(() => api.deleteVoice(voice.id), {
             onSuccess: () => {
               setDialog(null)
-              go({ name: "home" }, { replace: true })
+              void navigate({ to: "/", replace: true })
             },
           })
         }

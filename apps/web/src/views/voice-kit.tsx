@@ -112,3 +112,17 @@ export function moodGist(voice: Voice, mood: Mood) {
     .filter((p) => !base.has(p))
     .join(" · ")
 }
+
+/**
+ * Open an editor at its latest round or recording, as a chat would, and
+ * again when `key` (its mood) changes. A frame late, so it lands after the
+ * router's scroll reset for the new page.
+ */
+export function useOpenAtLatest(key: string) {
+  React.useEffect(() => {
+    const frame = requestAnimationFrame(() =>
+      window.scrollTo({ top: document.body.scrollHeight })
+    )
+    return () => cancelAnimationFrame(frame)
+  }, [key])
+}

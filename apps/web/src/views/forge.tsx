@@ -1,4 +1,5 @@
 import * as React from "react"
+import { Link } from "@tanstack/react-router"
 import {
   FileAudio,
   RotateCcw,
@@ -35,8 +36,8 @@ import {
 import { api, useChange, type Changed } from "@/api/voices"
 import { PlayButton, Waveform } from "@/components/player"
 import { SimilarityBadge, UseButton } from "@/components/shared"
-import { Composer, type Draft } from "./composer"
-import { SAMPLE_TEXT } from "./voice-kit"
+import { Composer, DEFAULT_TEMPERATURE, type Draft } from "./composer"
+import { SAMPLE_TEXT, useOpenAtLatest } from "./voice-kit"
 import { NewMoodDialog, VoiceMenu } from "./voice-menu"
 
 /**
@@ -49,23 +50,25 @@ export function Forge({
   voice,
   mood: moodId,
   onMood,
+  initial,
   onCreated,
   onGone,
-  record,
 }: {
   /** Undefined for a new voice. */
   voice: Voice | undefined
   /** The mood being worked on (the page's, so it's in the URL). */
   mood: string
-  onMood: (id: string) => void
-  /** The first send made the voice. */
-  onCreated: (id: string) => void
+  /** A new voice has only its base, so it never changes mood. */
+  onMood?: (id: string) => void
+  /** Where to start: the draft and name a new voice had on another page. */
+  initial?: { draft?: Draft; name?: string }
+  /** The first send made the voice, from this draft. */
+  onCreated?: (id: string, draft: Draft) => void
   /** Its last take was removed before it was published, so it's gone. */
-  onGone: () => void
-  record: () => void
+  onGone?: (draft: Draft, name: string) => void
 }) {
   const change = useChange()
-  const [newName, setNewName] = React.useState("")
+  const [newName, setNewName] = React.useState(initial?.name ?? "")
   const shown = voice ?? newVoice(newName)
   const mood = shown.moods.find((m) => m.id === moodId) ?? baseOf(shown)
   const rounds = shown.rounds.filter((r) => r.mood === mood.id)
@@ -78,28 +81,34 @@ export function Forge({
     shown.rounds.findLast((r) => r.mood === m.id)?.prompt ??
     baseOf(shown).prompt ??
     ""
-  const [draft, setDraft] = React.useState<Draft>({
-    text: startFrom(mood),
-    from: null,
-    line: SAMPLE_TEXT,
-  })
+  const [draft, setDraft] = React.useState<Draft>(
+    () =>
+      initial?.draft ?? {
+        text: startFrom(mood),
+        from: null,
+        line: SAMPLE_TEXT,
+        temperature: DEFAULT_TEMPERATURE,
+      }
+  )
 
   const toBottom = () =>
     requestAnimationFrame(() =>
       window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" })
     )
-  // Open on the latest round, as a chat would.
-  React.useEffect(() => {
-    window.scrollTo({ top: document.body.scrollHeight })
-  }, [mood.id])
+  useOpenAtLatest(mood.id)
 
   const switchMood = (m: Mood) => {
-    onMood(m.id)
+    onMood?.(m.id)
     setDraft((d) => ({ ...d, text: startFrom(m), from: null }))
   }
 
   const load = (round: Round, take: Take) => {
-    setDraft((d) => ({ ...d, text: round.prompt, from: take }))
+    setDraft((d) => ({
+      ...d,
+      text: round.prompt,
+      from: take,
+      temperature: round.temperature,
+    }))
     textarea.current?.focus()
   }
 
@@ -113,10 +122,11 @@ export function Forge({
           prompt: draft.text.trim(),
           line: draft.line,
           seed: draft.from?.seed ?? null,
+          temperature: draft.temperature,
         }),
       {
         onSuccess: (v) => {
-          if (!voice) onCreated(v.id)
+          if (!voice) onCreated?.(v.id, draft)
           toBottom()
         },
       }
@@ -155,7 +165,12 @@ export function Forge({
             </EmptyHeader>
             {!voice && (
               <EmptyContent>
-                <Button variant="ghost" size="sm" onClick={record}>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  nativeButton={false}
+                  render={<Link to="/new/recorded" />}
+                >
                   <FileAudio /> Clone a recording instead
                 </Button>
               </EmptyContent>
@@ -171,7 +186,7 @@ export function Forge({
               round={r}
               seeding={draft.from?.id}
               onLoad={load}
-              onGone={onGone}
+              onGone={() => onGone?.(draft, shown.name)}
             />
           ))}
       </div>
@@ -319,6 +334,11 @@ function RoundView({
         <p className="min-w-0 flex-1 text-lg leading-snug text-pretty">
           {round.prompt}
         </p>
+        {round.temperature !== DEFAULT_TEMPERATURE && (
+          <Badge variant="secondary" className="mt-0.5 tabular-nums">
+            Temp {round.temperature}
+          </Badge>
+        )}
         {round.seed !== null && (
           <Badge variant="secondary" className="mt-0.5 tabular-nums">
             Seed {round.seed}

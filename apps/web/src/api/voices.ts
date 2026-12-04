@@ -1,15 +1,17 @@
 import {
   QueryClient,
+  queryOptions,
   useMutation,
-  useQuery,
   useQueryClient,
+  useSuspenseQuery,
 } from "@tanstack/react-query"
 import type { Recording, Voice, VoiceSummary } from "./types"
 
 /**
  * Talking to the server's /api. The server owns the voices; TanStack Query
- * is the app's cache of them. Every change returns the voice as it now is,
- * which goes straight into the cache, so views just read `useVoice`.
+ * is the app's cache of them. Each read is a `queryOptions`, shared by the
+ * route that loads it and the views that show it. Every change returns the
+ * voice as it now is, which goes straight into the cache.
  */
 
 export class ApiError extends Error {
@@ -54,12 +56,10 @@ const send = <T>(method: string, path: string, body?: unknown) =>
     body: body instanceof FormData ? body : JSON.stringify(body ?? {}),
   })
 
-export function useVoices() {
-  return useQuery({
-    queryKey: ["voices"],
-    queryFn: () => request<VoiceSummary[]>("/api/voices"),
-  })
-}
+export const voicesQuery = queryOptions({
+  queryKey: ["voices"],
+  queryFn: () => request<VoiceSummary[]>("/api/voices"),
+})
 
 /** Anything the GPU is still working on, so the voice is worth asking again. */
 const busy = (v: Voice) =>
@@ -67,23 +67,22 @@ const busy = (v: Voice) =>
   v.recordings.some((r) => r.status === "pending")
 
 /** A voice with its history. Polls while takes or recordings are pending. */
-export function useVoice(id: string | undefined) {
-  return useQuery({
+export const voiceQuery = (id: string) =>
+  queryOptions({
     queryKey: ["voice", id],
     queryFn: () => request<Voice>(`/api/voices/${id}`),
-    enabled: !!id,
     refetchInterval: (q) => (q.state.data && busy(q.state.data) ? 1000 : false),
   })
-}
 
-export function useConfig() {
-  return useQuery({
-    queryKey: ["config"],
-    queryFn: () =>
-      request<{ apiKeyRequired: boolean; langs: string[] }>("/api/config"),
-    staleTime: Infinity,
-  })
-}
+/** A voice its route has loaded, kept fresh by Query. */
+export const useVoice = (id: string) => useSuspenseQuery(voiceQuery(id)).data
+
+export const configQuery = queryOptions({
+  queryKey: ["config"],
+  queryFn: () =>
+    request<{ apiKeyRequired: boolean; langs: string[] }>("/api/config"),
+  staleTime: Infinity,
+})
 
 /** What a change leaves behind: the voice as it now is, or that it's gone. */
 export type Changed = Voice | { deleted: string }
@@ -117,6 +116,7 @@ export const api = {
     prompt: string
     line: string
     seed: number | null
+    temperature: number
   }) => send<Voice>("POST", "/api/rounds", round),
   moreTakes: (round: string) =>
     send<Voice>("POST", `/api/rounds/${round}/takes`),
