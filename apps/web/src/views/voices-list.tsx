@@ -84,7 +84,8 @@ export function VoicesList() {
     set({ kinds: on ? [...kinds, k] : kinds.filter((x) => x !== k) })
 
   return (
-    <div className="flex flex-col gap-6">
+    // A container, so the grid fits the space beside the sidebar, not the window.
+    <div className="@container flex flex-col gap-6">
       <h1 className="text-3xl font-semibold tracking-tight">Voices</h1>
 
       <div className="flex flex-row items-center justify-between gap-3">
@@ -177,7 +178,7 @@ export function VoicesList() {
       </div>
 
       {shown.length > 0 ? (
-        <ul className="grid grid-cols-1 gap-x-2 gap-y-1 md:grid-cols-2 lg:grid-cols-3">
+        <ul className="grid grid-cols-1 gap-x-2 gap-y-1 @2xl:grid-cols-2 @4xl:grid-cols-3">
           {shown.map((v) => (
             <VoiceTile
               key={v.id}
