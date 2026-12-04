@@ -16,6 +16,7 @@ import { TapeDoodle } from "@/components/doodles"
 import { Button } from "@/components/ui/button"
 import { ButtonGroup } from "@/components/ui/button-group"
 import { Spinner } from "@/components/ui/spinner"
+import { count } from "@/lib/utils"
 import { CenteredPage } from "./app-shell"
 import { UNTITLED, VoiceName } from "./forge"
 import { RecordBar, Script, canRecord, clock, useFilePicker } from "./recorder"
@@ -198,7 +199,7 @@ export function NewRecording({
                           ? "Transcribing…"
                           : r.status === "failed"
                             ? "Didn't finish"
-                            : `${clock(r.seconds)} · ${r.sentences.filter((s) => s.usable).length} usable sentences`}
+                            : `${clock(r.seconds)} · ${count(r.sentences.filter((s) => s.usable).length, "usable sentence")}`}
                       </span>
                     </span>
                     {r.status === "failed" && (
