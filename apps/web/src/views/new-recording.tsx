@@ -1,11 +1,23 @@
 import * as React from "react"
 import { useNavigate } from "@tanstack/react-router"
-import { AudioLines, Mic, Trash2, TriangleAlert, Upload } from "lucide-react"
+import {
+  ArrowLeft,
+  AudioLines,
+  Info,
+  Mic,
+  Trash2,
+  TriangleAlert,
+  Upload,
+} from "lucide-react"
+import { cn } from "cn"
 import type { Voice } from "@/api/types"
 import { api, useChange, type Changed } from "@/api/voices"
+import { TapeDoodle } from "@/components/doodles"
 import { Button } from "@/components/ui/button"
+import { ButtonGroup } from "@/components/ui/button-group"
 import { Spinner } from "@/components/ui/spinner"
-import { VoiceName } from "./forge"
+import { CenteredPage } from "./app-shell"
+import { UNTITLED, VoiceName } from "./forge"
 import { RecordBar, Script, canRecord, clock, useFilePicker } from "./recorder"
 
 /**
@@ -29,7 +41,7 @@ export function NewRecording({
   const change = useChange()
   const remove = useChange<Changed>()
   // The name, until the first recording creates the voice with it.
-  const [newName, setNewName] = React.useState("")
+  const [newName, setNewName] = React.useState(UNTITLED)
   const recordings = voice?.recordings.filter((r) => r.mood === "base") ?? []
   const [recording, setRecording] = React.useState(false)
   // Uploads go one after another, so a new voice is created only once.
@@ -63,146 +75,195 @@ export function NewRecording({
       )
   )
 
+  // Phones get one compact column (the upload panel, a tip, then the
+  // recordings once there are some); wider screens put the panel and the
+  // recordings side by side.
   return (
-    <div className="mx-auto flex max-w-5xl flex-col gap-6">
-      <header className="flex flex-row items-center gap-3">
-        <VoiceName
-          name={voice?.name ?? newName}
-          onSave={(name) =>
-            voice
-              ? change.mutate(() => api.patchVoice(voice.id, { name }))
-              : setNewName(name)
-          }
-        />
-      </header>
+    <CenteredPage>
+      <div className="flex w-full max-w-2xl flex-col gap-6 md:max-w-5xl">
+        <header className="flex flex-row items-center gap-3">
+          <VoiceName
+            name={voice?.name ?? newName}
+            autoFocus={!voice}
+            onSave={(name) =>
+              voice
+                ? change.mutate(() => api.patchVoice(voice.id, { name }))
+                : setNewName(name)
+            }
+          />
+        </header>
 
-      <div className="grid gap-3 rounded-2xl bg-muted/50 p-3 md:grid-cols-2">
-        <div className="flex h-[32rem] flex-col rounded-xl border border-dashed bg-background/60 p-3">
-          {recording ? (
-            <>
-              <p className="px-3 pt-3 text-sm font-medium">
-                Read this aloud, in your normal voice
-              </p>
-              <Script moodId="base" className="min-h-0 flex-1 px-3 py-4" />
-              <RecordBar
-                onStop={(wav) => {
-                  void add([{ file: wav, filename: "recording.wav" }], "mic")
-                  setRecording(false)
-                }}
-              />
-            </>
-          ) : (
-            <>
-              <div className="flex flex-1 flex-col items-center justify-center gap-1.5 px-6 text-center">
-                <p className="font-medium">
-                  {canRecord()
-                    ? "Upload audio or record it here"
-                    : "Upload audio"}
-                </p>
-                <p className="text-sm text-muted-foreground">
-                  One person, clear speech, any length. Gobsmith finds the best
-                  5–15 second sentences to use.
+        {/* One container: the upload side sits straight on it, the
+            recordings card inside it (its radius less this padding). */}
+        <div className="grid grid-cols-1 gap-3 rounded-[2.25rem] bg-muted/50 p-3 md:grid-cols-2">
+          <div className="flex flex-col gap-3 border border-transparent p-5 md:h-[32rem]">
+            {recording ? (
+              <>
+                <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="justify-self-start"
+                    onClick={() => setRecording(false)}
+                  >
+                    <ArrowLeft /> Back
+                  </Button>
+                  <p className="text-center text-sm font-medium">
+                    Read this aloud
+                  </p>
+                </div>
+                <Script
+                  moodId="base"
+                  className="max-h-[40svh] mask-[linear-gradient(to_bottom,black_80%,transparent)] py-2 md:max-h-none md:min-h-0 md:flex-1"
+                />
+                <RecordBar
+                  onStop={(wav) => {
+                    void add([{ file: wav, filename: "recording.wav" }], "mic")
+                    setRecording(false)
+                  }}
+                />
+              </>
+            ) : (
+              <>
+                <div className="flex flex-col items-center justify-center gap-1.5 px-4 py-6 text-center md:flex-1">
+                  <p className="font-medium text-balance">
+                    {canRecord() ? "Upload or record audio" : "Upload audio"}
+                  </p>
+                  <p className="text-sm text-balance text-muted-foreground">
+                    One person, clear speech, any length.
+                    <span className="max-md:hidden">
+                      {" "}
+                      Gobsmith finds the best 5–15 second sentences to use.
+                    </span>
+                  </p>
+                </div>
+                <ButtonGroup className="w-full">
+                  <Button
+                    variant="outline"
+                    className="flex-1"
+                    disabled={change.isPending}
+                    onClick={files.open}
+                  >
+                    {change.isPending ? <Spinner /> : <Upload />} Upload files
+                  </Button>
+                  {canRecord() && (
+                    <Button
+                      variant="outline"
+                      className="flex-1"
+                      onClick={() => setRecording(true)}
+                    >
+                      <Mic /> Record audio
+                    </Button>
+                  )}
+                </ButtonGroup>
+                {files.input}
+              </>
+            )}
+          </div>
+
+          <div
+            className={cn(
+              "flex flex-col gap-4 rounded-3xl border bg-background p-5",
+              recordings.length === 0 && "max-md:hidden"
+            )}
+          >
+            <h2 className="font-medium">Recordings</h2>
+            {recordings.length === 0 && (
+              <div className="flex flex-1 flex-col items-center justify-center gap-4 text-center">
+                <TapeDoodle className="w-24 text-muted-foreground" />
+                <p className="max-w-60 text-sm text-balance text-muted-foreground">
+                  Nothing yet. A minute of reading gives plenty to choose from.
                 </p>
               </div>
-              <div
-                className={
-                  canRecord()
-                    ? "grid grid-cols-2 rounded-lg border bg-background p-1 shadow-xs"
-                    : "grid rounded-lg border bg-background p-1 shadow-xs"
+            )}
+            {recordings.length > 0 && (
+              <ul className="flex flex-col gap-2">
+                {recordings.map((r) => (
+                  <li key={r.id} className="flex flex-row items-center gap-3">
+                    <span className="grid size-10 place-items-center rounded-lg bg-muted">
+                      {r.status === "pending" ? (
+                        <Spinner />
+                      ) : r.status === "failed" ? (
+                        <TriangleAlert className="size-4" />
+                      ) : (
+                        <AudioLines className="size-4" />
+                      )}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-medium">
+                        {r.name}
+                      </span>
+                      <span className="text-xs text-muted-foreground">
+                        {r.status === "pending"
+                          ? "Transcribing…"
+                          : r.status === "failed"
+                            ? "Didn't finish"
+                            : `${clock(r.seconds)} · ${r.sentences.filter((s) => s.usable).length} usable sentences`}
+                      </span>
+                    </span>
+                    {r.status === "failed" && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() =>
+                          change.mutate(() => api.retryRecording(r.id))
+                        }
+                      >
+                        Retry
+                      </Button>
+                    )}
+                    <Button
+                      size="icon-sm"
+                      variant="ghost"
+                      aria-label="Remove"
+                      disabled={remove.isPending}
+                      onClick={() =>
+                        remove.mutate(() => api.removeRecording(r.id), {
+                          onSuccess: (c) => "deleted" in c && onGone?.(),
+                        })
+                      }
+                    >
+                      <Trash2 />
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <div className="mt-auto flex flex-row justify-end md:border-t md:pt-4">
+              <Button
+                className="max-md:w-full"
+                disabled={
+                  !voice || !recordings.some((r) => r.status === "ready")
+                }
+                onClick={() =>
+                  voice &&
+                  navigate({
+                    to: "/voices/$voiceId/edit",
+                    params: { voiceId: voice.id },
+                  })
                 }
               >
-                <Button
-                  variant="ghost"
-                  disabled={change.isPending}
-                  onClick={files.open}
-                >
-                  {change.isPending ? <Spinner /> : <Upload />} Upload files
-                </Button>
-                {canRecord() && (
-                  <Button variant="ghost" onClick={() => setRecording(true)}>
-                    <Mic /> Record audio
-                  </Button>
-                )}
-              </div>
-              {files.input}
-            </>
-          )}
-        </div>
-
-        <div className="flex flex-col gap-4 rounded-xl border bg-background p-5">
-          <h2 className="font-medium">Recordings</h2>
-          {recordings.length === 0 && (
-            <p className="text-sm text-muted-foreground">
-              Nothing yet. A minute of reading gives plenty to choose from.
-            </p>
-          )}
-          <ul className="flex flex-col gap-2">
-            {recordings.map((r) => (
-              <li key={r.id} className="flex flex-row items-center gap-3">
-                <span className="grid size-10 place-items-center rounded-lg bg-muted">
-                  {r.status === "pending" ? (
-                    <Spinner />
-                  ) : r.status === "failed" ? (
-                    <TriangleAlert className="size-4" />
-                  ) : (
-                    <AudioLines className="size-4" />
-                  )}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-medium">
-                    {r.name}
-                  </span>
-                  <span className="text-xs text-muted-foreground">
-                    {r.status === "pending"
-                      ? "Transcribing…"
-                      : r.status === "failed"
-                        ? "Didn't finish"
-                        : `${clock(r.seconds)} · ${r.sentences.filter((s) => s.usable).length} usable sentences`}
-                  </span>
-                </span>
-                {r.status === "failed" && (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() =>
-                      change.mutate(() => api.retryRecording(r.id))
-                    }
-                  >
-                    Retry
-                  </Button>
-                )}
-                <Button
-                  size="icon-sm"
-                  variant="ghost"
-                  aria-label="Remove"
-                  disabled={remove.isPending}
-                  onClick={() =>
-                    remove.mutate(() => api.removeRecording(r.id), {
-                      onSuccess: (c) => "deleted" in c && onGone?.(),
-                    })
-                  }
-                >
-                  <Trash2 />
-                </Button>
-              </li>
-            ))}
-          </ul>
-          <div className="mt-auto flex flex-row items-center justify-end gap-3 border-t pt-4">
-            <Button
-              disabled={!voice || !recordings.some((r) => r.status === "ready")}
-              onClick={() =>
-                voice &&
-                navigate({
-                  to: "/voices/$voiceId/edit",
-                  params: { voiceId: voice.id },
-                })
-              }
-            >
-              Choose clips
-            </Button>
+                Choose clips
+              </Button>
+            </div>
           </div>
         </div>
+
+        <div className="flex flex-row items-center gap-4 px-1 md:hidden">
+          <span className="grid size-11 shrink-0 place-items-center rounded-full bg-muted ring-1 ring-foreground/10">
+            <Info className="size-4 text-muted-foreground" />
+          </span>
+          <span className="flex flex-col">
+            <span className="font-medium">
+              Best with about a minute of speech
+            </span>
+            <span className="text-sm text-muted-foreground">
+              Minimum 5 seconds. Gobsmith picks out the best 5–15 second
+              sentences.
+            </span>
+          </span>
+        </div>
       </div>
-    </div>
+    </CenteredPage>
   )
 }

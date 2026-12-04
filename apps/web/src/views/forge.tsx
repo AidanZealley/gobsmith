@@ -1,7 +1,5 @@
 import * as React from "react"
-import { Link } from "@tanstack/react-router"
 import {
-  FileAudio,
   RotateCcw,
   SlidersHorizontal,
   Trash2,
@@ -13,7 +11,6 @@ import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import {
   Empty,
-  EmptyContent,
   EmptyDescription,
   EmptyHeader,
   EmptyTitle,
@@ -37,6 +34,7 @@ import { api, useChange, type Changed } from "@/api/voices"
 import { PlayButton, Waveform } from "@/components/player"
 import { SimilarityBadge, UseButton } from "@/components/shared"
 import { Composer, DEFAULT_TEMPERATURE, type Draft } from "./composer"
+import { NamePrompt, namesFromPrompt, useNamePrompt } from "./name-prompt"
 import { SAMPLE_TEXT, useOpenAtLatest } from "./voice-kit"
 import { NewMoodDialog, VoiceMenu } from "./voice-menu"
 
@@ -68,12 +66,13 @@ export function Forge({
   onGone?: (draft: Draft, name: string) => void
 }) {
   const change = useChange()
-  const [newName, setNewName] = React.useState(initial?.name ?? "")
+  const [newName, setNewName] = React.useState(initial?.name || UNTITLED)
   const shown = voice ?? newVoice(newName)
   const mood = shown.moods.find((m) => m.id === moodId) ?? baseOf(shown)
   const rounds = shown.rounds.filter((r) => r.mood === mood.id)
   const [naming, setNaming] = React.useState(false)
   const textarea = React.useRef<HTMLTextAreaElement>(null)
+  const askName = useNamePrompt(voice)
 
   /** A mood starts from its clip's prompt, else its latest round's, else the base voice's. */
   const startFrom = (m: Mood) =>
@@ -139,6 +138,7 @@ export function Forge({
       <header className="mx-auto flex w-full max-w-2xl flex-row items-center gap-3">
         <VoiceName
           name={voice?.name ?? newName}
+          autoFocus={!voice}
           onSave={(name) =>
             voice
               ? change.mutate(() => api.patchVoice(voice.id, { name }))
@@ -163,31 +163,26 @@ export function Forge({
                   : "Starts from the base voice's prompt. Change whatever this mood needs; the first take uses the base voice's seed."}
               </EmptyDescription>
             </EmptyHeader>
-            {!voice && (
-              <EmptyContent>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  nativeButton={false}
-                  render={<Link to="/new/recorded" />}
-                >
-                  <FileAudio /> Clone a recording instead
-                </Button>
-              </EmptyContent>
-            )}
           </Empty>
         )}
         {voice &&
           rounds.map((r) => (
-            <RoundView
-              key={r.id}
-              voice={voice}
-              mood={mood}
-              round={r}
-              seeding={draft.from?.id}
-              onLoad={load}
-              onGone={() => onGone?.(draft, shown.name)}
-            />
+            <React.Fragment key={r.id}>
+              <RoundView
+                voice={voice}
+                mood={mood}
+                round={r}
+                seeding={draft.from?.id}
+                onLoad={load}
+                onGone={() => onGone?.(draft, shown.name)}
+              />
+              {askName && r.takes.some((t) => t.id === baseOf(voice).clip) && (
+                <NamePrompt
+                  voice={voice}
+                  suggestions={namesFromPrompt(r.prompt)}
+                />
+              )}
+            </React.Fragment>
           ))}
       </div>
 
@@ -263,11 +258,20 @@ export function newVoice(
  * The voice's name, edited in place. It saves when you leave the field or
  * press Enter, not on every keystroke; Escape puts it back.
  */
+/** What a voice is called until it's named; the server's default too. */
+export const UNTITLED = "Untitled voice"
+
+/**
+ * The voice's name, edited in place. With `autoFocus` (a new voice), it
+ * starts focused with the name selected, so typing names it.
+ */
 export function VoiceName({
   name,
+  autoFocus,
   onSave,
 }: {
   name: string
+  autoFocus?: boolean
   onSave: (name: string) => void
 }) {
   const [value, setValue] = React.useState(name)
@@ -281,7 +285,9 @@ export function VoiceName({
     <input
       aria-label="Voice name"
       value={value}
-      placeholder="New voice"
+      placeholder={UNTITLED}
+      autoFocus={autoFocus}
+      onFocus={(e) => autoFocus && e.currentTarget.select()}
       onChange={(e) => setValue(e.target.value)}
       onBlur={() => {
         const next = value.trim()

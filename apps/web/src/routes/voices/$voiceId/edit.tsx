@@ -31,7 +31,7 @@ function Edit() {
       onMood={onMood}
       initial={initial}
       onGone={(draft, name) =>
-        navigate({ to: "/new", state: { draft, name }, replace: true })
+        navigate({ to: "/new/designed", state: { draft, name }, replace: true })
       }
     />
   ) : (

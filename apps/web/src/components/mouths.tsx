@@ -1,5 +1,6 @@
 import * as React from "react"
 import { cn } from "cn"
+import { useFlipbook } from "./doodles"
 
 /**
  * Gobsmith's doodled mouths: the logo, and the set it talks through on
@@ -317,20 +318,17 @@ export function MouthDoodle({
 }
 
 /** The mouths in talking order once started; the logo again once stopped. */
-export function useTalk() {
-  const [step, setStep] = React.useState<number | null>(null)
-  const talking = step !== null
-  React.useEffect(() => {
-    if (!talking) return
-    const t = setInterval(
-      () => setStep((s) => ((s ?? 0) + 1) % TALK.length),
-      170
-    )
-    return () => clearInterval(t)
-  }, [talking])
-  return {
-    mouth: TALK[step ?? 0],
-    start: () => setStep(0),
-    stop: () => setStep(null),
-  }
+export function useTalk(talkingAtFirst = false) {
+  const book = useFlipbook(TALK.length, talkingAtFirst)
+  return { ...book, mouth: TALK[book.frame ?? 0] }
+}
+
+/** The logo talking without end: what's shown while a page loads. */
+export function GobLoader({ className }: { className?: string }) {
+  const { mouth } = useTalk(true)
+  return (
+    <span role="status" aria-label="Loading" className={className}>
+      <MouthDoodle index={mouth} className="h-10 w-[3.6rem]" />
+    </span>
+  )
 }

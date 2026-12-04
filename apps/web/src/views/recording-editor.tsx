@@ -32,6 +32,7 @@ import {
   sourceLabel,
   useFilePicker,
 } from "./recorder"
+import { NamePrompt, namesFromRecording, useNamePrompt } from "./name-prompt"
 
 /**
  * Editing a recorded voice. Each mood has a history of recordings, cut into
@@ -52,6 +53,7 @@ export function RecordingEditor({
   const moodId = voice.moods.some((m) => m.id === mood) ? mood : "base"
   const [naming, setNaming] = React.useState(false)
   const [recording, setRecording] = React.useState(false)
+  const askName = useNamePrompt(voice)
   const recordings = voice.recordings.filter((r) => r.mood === moodId)
 
   useOpenAtLatest(moodId)
@@ -101,12 +103,16 @@ export function RecordingEditor({
           </p>
         )}
         {recordings.map((r) => (
-          <RecordingView
-            key={r.id}
-            voice={voice}
-            moodId={moodId}
-            recording={r}
-          />
+          <React.Fragment key={r.id}>
+            <RecordingView voice={voice} moodId={moodId} recording={r} />
+            {askName &&
+              r.sentences.some((s) => s.id === baseOf(voice).clip) && (
+                <NamePrompt
+                  voice={voice}
+                  suggestions={namesFromRecording(r.name)}
+                />
+              )}
+          </React.Fragment>
         ))}
       </div>
 
