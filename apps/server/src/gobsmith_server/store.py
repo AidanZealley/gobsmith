@@ -330,7 +330,7 @@ def add_round(voice, mood, prompt, line, seed, temperature, *, name="", lang="en
             raise Invalid("Recorded voices get new clips from recordings.")
         if not db.execute("SELECT 1 FROM moods WHERE voice = ? AND id = ?", (voice, mood)).fetchone():
             raise NotFound("No such mood.")
-        n = db.execute("SELECT COUNT(*) FROM rounds WHERE voice = ? AND mood = ?", (voice, mood)).fetchone()[0] + 1
+        n = _next_n(db, "rounds", "voice = ? AND mood = ?", (voice, mood))
         if seed is not None:
             seeds = [seed]
         else:
@@ -355,10 +355,10 @@ def more_takes(round):
 
 
 def _add_takes(db, round, seeds):
-    n = db.execute("SELECT COUNT(*) FROM takes WHERE round = ?", (round,)).fetchone()[0]
+    n = _next_n(db, "takes", "round = ?", (round,))
     ids = [new_id() for _ in seeds]
     db.executemany("INSERT INTO takes (id, round, n, seed, status, created) VALUES (?, ?, ?, ?, 'pending', ?)",
-                   [(id, round, n + i + 1, s, time.time()) for i, (id, s) in enumerate(zip(ids, seeds))])
+                   [(id, round, n + i, s, time.time()) for i, (id, s) in enumerate(zip(ids, seeds))])
     return ids
 
 
@@ -371,6 +371,24 @@ def take_job(id):
         if not r:
             return None
         return dict(r, base_clip=base_clip(db, r["voice"])[0] if r["mood"] != "base" else None)
+
+
+def delete_take(id):
+    """Remove a take, and its round once it has none left. Returns (voice id, whether the voice went too), as
+    `delete_recording` does."""
+    with tx() as db:
+        r = db.execute("SELECT r.voice, t.round FROM takes t JOIN rounds r ON r.id = t.round WHERE t.id = ?",
+                       (id,)).fetchone()
+        if not r:
+            raise NotFound("No such take.")
+        if db.execute("SELECT 1 FROM moods WHERE clip = ?", (id,)).fetchone():
+            raise Invalid("A mood uses this take. Choose another clip first.")
+        db.execute("DELETE FROM takes WHERE id = ?", (id,))
+        db.execute("DELETE FROM rounds WHERE id = ? AND NOT EXISTS (SELECT 1 FROM takes WHERE round = ?)",
+                   (r["round"], r["round"]))
+        empty = _drop_if_empty(db, r["voice"])
+    _unlink([id])
+    return r["voice"], empty
 
 
 def finish_take(id, seconds, similarity):
@@ -413,10 +431,10 @@ def add_recording(voice, mood, source, name, seconds, *, voice_name="", lang="en
             raise Invalid("Designed voices get new clips from prompts.")
         if not db.execute("SELECT 1 FROM moods WHERE voice = ? AND id = ?", (voice, mood)).fetchone():
             raise NotFound("No such mood.")
-        n = db.execute("SELECT COUNT(*) FROM recordings WHERE voice = ? AND mood = ?", (voice, mood)).fetchone()[0]
+        n = _next_n(db, "recordings", "voice = ? AND mood = ?", (voice, mood))
         db.execute("INSERT INTO recordings (id, voice, mood, n, source, name, seconds, status, created) "
                    "VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?)",
-                   (id, voice, mood, n + 1, source, name or "Recording", seconds, time.time()))
+                   (id, voice, mood, n, source, name or "Recording", seconds, time.time()))
     return voice, id
 
 
@@ -444,8 +462,7 @@ def finish_recording(id, sentences):
 
 
 def delete_recording(id):
-    """Remove a recording. Returns (voice id, whether the voice went too): an unpublished voice with no recordings left
-    would be an empty draft, and there are none of those."""
+    """Remove a recording. Returns (voice id, whether the voice went too: see `_drop_if_empty`)."""
     with tx() as db:
         r = db.execute("SELECT voice FROM recordings WHERE id = ?", (id,)).fetchone()
         if not r:
@@ -455,13 +472,24 @@ def delete_recording(id):
             raise Invalid("A mood uses a sentence from this recording. Choose another clip first.")
         files = [id] + [s[0] for s in db.execute("SELECT id FROM sentences WHERE recording = ? AND usable", (id,))]
         db.execute("DELETE FROM recordings WHERE id = ?", (id,))
-        voice = r["voice"]
-        empty = not base_clip(db, voice)[0] and not db.execute("SELECT 1 FROM recordings WHERE voice = ?",
-                                                                (voice,)).fetchone()
-        if empty:
-            db.execute("DELETE FROM voices WHERE id = ?", (voice,))
+        empty = _drop_if_empty(db, r["voice"])
     _unlink(files)
-    return voice, empty
+    return r["voice"], empty
+
+
+def _drop_if_empty(db, voice):
+    """Remove an unpublished voice with no rounds or recordings left: there are no empty drafts."""
+    empty = not base_clip(db, voice)[0] and not db.execute(
+        "SELECT 1 FROM rounds WHERE voice = ? UNION ALL SELECT 1 FROM recordings WHERE voice = ?",
+        (voice, voice)).fetchone()
+    if empty:
+        db.execute("DELETE FROM voices WHERE id = ?", (voice,))
+    return empty
+
+
+def _next_n(db, table, where, args):
+    """The next number in a sequence (V1, V2…): one past the highest, so deletes never make two share one."""
+    return db.execute(f"SELECT COALESCE(MAX(n), 0) + 1 FROM {table} WHERE {where}", args).fetchone()[0]
 
 
 def _voice_kind(db, id):

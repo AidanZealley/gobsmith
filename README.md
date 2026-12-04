@@ -14,10 +14,11 @@ Needs Node and [uv](https://docs.astral.sh/uv/) (`brew install uv`). uv fetches 
 ```sh
 npm run setup   # npm install + uv sync
 npm run dev     # web on :5190, server on :8790, one terminal
+npm start       # or: build the app, and the server serves it and the APIs on :8790
 ```
 
 - Web: http://localhost:5190. Vite proxies `/api`, `/files` and `/v1` to the server, so the app is single-origin.
-- Server: http://localhost:8790. It has no page of its own, just the APIs.
+- Server: http://localhost:8790. It serves the APIs, and the app once it's built (`npm run build`), so the two run as one process without Vite.
 - Run one side alone with `npm run dev:web` or `npm run dev:server`.
 - Recording from the mic needs a secure context (HTTPS or localhost). Over plain HTTP on the LAN, the app offers upload only. On a tailnet, `tailscale serve --bg --https=8443 http://127.0.0.1:5190` gives it HTTPS.
 - Server tests: `uv run --project apps/server python -m unittest discover apps/server/tests`. They stub out the models.
@@ -56,7 +57,7 @@ audio/<id>.wav     every take, recording and cut sentence, named by its id; a fi
 - Designed voices get takes from **rounds**: a prompt and a line sent for one mood, making three takes (one if the seed is pinned).
 - Recorded voices get them from **recordings**: Whisper transcribes them and they're cut into sentences; the 5–15 s ones can be used.
 - Takes and recordings are `pending` while the GPU works on them, then `ready` or `failed`. A restart marks unfinished work failed; the app offers to retry it.
-- A voice is created by its first round or recording, so there are no empty drafts. Removing an unpublished voice's last recording removes the voice too.
+- A voice is created by its first round or recording, so there are no empty drafts. Removing an unpublished voice's last take or recording removes the voice too, and a round goes with its last take.
 
 The creator API (`/api`, used by the app):
 

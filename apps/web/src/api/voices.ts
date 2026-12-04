@@ -121,6 +121,8 @@ export const api = {
   moreTakes: (round: string) =>
     send<Voice>("POST", `/api/rounds/${round}/takes`),
   retryTake: (take: string) => send<Voice>("POST", `/api/takes/${take}/retry`),
+  /** Its round goes too once it's empty, and an unpublished voice's last take takes the voice with it. */
+  removeTake: (take: string) => send<Changed>("DELETE", `/api/takes/${take}`),
   /** A recording to transcribe and cut. Without `voice`, it starts a new recorded voice. */
   addRecording: (r: {
     voice?: string

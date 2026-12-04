@@ -81,6 +81,7 @@ export function Library() {
                   go({ name: "edit", id: page.id, mood }, { replace: true })
                 }
                 onCreated={(id) => go({ name: "edit", id }, { replace: true })}
+                onGone={() => go({ name: "edit" }, { replace: true })}
                 record={() => go({ name: "new-recording" })}
               />
             ) : (

@@ -3,6 +3,7 @@
 Run:  uv run python -m unittest discover tests   (from apps/server)
 """
 import io, os, tempfile, unittest
+from pathlib import Path
 
 os.environ["GOBSMITH_DATA"] = tempfile.mkdtemp()
 
@@ -106,6 +107,29 @@ class Designed(unittest.TestCase):
         self.assertFalse(any(f.exists() for f in files))
         self.assertEqual(api.get(f"/api/voices/{v['id']}").status_code, 404)
 
+    def test_deleting_takes(self):
+        v = design()
+        id, (a, b, c) = v["id"], [t["id"] for t in v["rounds"][0]["takes"]]
+        api.patch(f"/api/voices/{id}/moods/base", json={"clip": a})
+        self.assertEqual(api.delete(f"/api/takes/{a}").status_code, 400)  # in use
+        v = api.delete(f"/api/takes/{b}").json()
+        self.assertEqual([t["id"] for t in v["rounds"][0]["takes"]], [a, c])
+        self.assertFalse(store.audio(b).exists())
+        v = api.post(f"/api/rounds/{v['rounds'][0]['id']}/takes").json()
+        self.assertEqual([t["n"] for t in v["rounds"][0]["takes"]], [1, 3, 4, 5, 6])  # no two takes share a number
+
+        v = design(voice=id)
+        second = v["rounds"][1]
+        for t in second["takes"]:
+            v = api.delete(f"/api/takes/{t['id']}").json()
+        self.assertEqual(len(v["rounds"]), 1)  # an empty round goes
+        self.assertEqual(design(voice=id)["rounds"][1]["n"], 2)
+
+    def test_removing_a_drafts_last_take_removes_the_voice(self):
+        v = design(seed=1)
+        self.assertEqual(api.delete(f"/api/takes/{v['rounds'][0]['takes'][0]['id']}").json(), {"deleted": v["id"]})
+        self.assertEqual(api.get(f"/api/voices/{v['id']}").status_code, 404)
+
 
 class Recorded(unittest.TestCase):
     def upload(self, **form):
@@ -185,6 +209,26 @@ class Sentences(unittest.TestCase):
             self.segment((" Then a long pause", 9, 20, 0.9), (" timeIAM", 20, 20.1, 0.01))])
         self.assertEqual([s["text"] for s in out], ["One. Two. Three.", "Then a long pause."])
         self.assertEqual([(s["start"], s["end"]) for s in out], [(0, 6), (9, 20)])
+
+
+class WebApp(unittest.TestCase):
+    def test_serves_files_and_pages(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            dist = Path(tmp) / "dist"
+            web, server.WEB = server.WEB, dist
+            try:
+                (dist / "assets").mkdir(parents=True)
+                (dist / "assets/app.js").write_text("app()")
+                self.assertEqual(api.get("/voices/abc").status_code, 404)  # not built
+                (dist / "index.html").write_text("<div id=root>")
+                self.assertEqual(api.get("/assets/app.js").text, "app()")
+                for page in ("/", "/voices/abc/edit?mood=whisper", "/new/recorded"):
+                    self.assertEqual(api.get(page).text, "<div id=root>")
+                self.assertEqual(api.get("/api/nothing").json(), {"error": {"message": "Not found."}})
+                (Path(tmp) / "secret.txt").write_text("no")
+                self.assertEqual(server.web_app("../secret.txt").path, dist / "index.html")
+            finally:
+                server.WEB = web
 
 
 if __name__ == "__main__":

@@ -3,7 +3,8 @@
 Run:  uv run gobsmith-server   (from apps/server; serves on 0.0.0.0:8790, or $HOST/$PORT)
 
 /api/* is the creator's own, used by the React app. /v1/* is the public, OpenAI-style one apps use: it lists published
-voices and speaks with them. Both speak through the same `speech()`. Audio files are served under /files/<id>.wav.
+voices and speaks with them. Both speak through the same `speech()`. Audio files are served under /files/<id>.wav, and
+everything else is the built React app, when there is one (`npm run build`).
 """
 import asyncio, io, os, re, subprocess, tempfile, threading, time
 from pathlib import Path
@@ -12,7 +13,7 @@ import numpy as np
 import soundfile as sf
 import uvicorn
 from fastapi import FastAPI, File, Form, Header, Request, UploadFile
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -131,6 +132,13 @@ def retry_take(id: str):
     voice = store.retry("takes", id)
     engine.queue_takes([id])
     return store.voice(voice)
+
+
+@app.delete("/api/takes/{id}")
+def delete_take(id: str):
+    """The voice as it now is, or `{"deleted": <voice id>}` when this was an unpublished voice's last take."""
+    voice, gone = store.delete_take(id)
+    return {"deleted": voice} if gone else store.voice(voice)
 
 
 @app.post("/api/recordings")
@@ -291,6 +299,22 @@ async def v1_speech(r: SpeechReq, authorization: str | None = Header(None)):
 
 
 app.mount("/files", StaticFiles(directory=store.AUDIO, check_dir=False), name="files")
+
+WEB = Path(__file__).parents[3] / "web" / "dist"
+
+
+@app.get("/{path:path}", include_in_schema=False)
+def web_app(path: str):
+    """The built app: its own files as they are, and any other path is one of its pages (apps/web/src/lib/route.ts),
+    so a reload or a shared link works. Declared last, so it only gets what the APIs above don't match."""
+    if path.split("/")[0] in ("api", "v1", "files"):
+        return api_error(404, "Not found.")
+    file = (WEB / path).resolve()
+    if file.is_file() and file.is_relative_to(WEB.resolve()):
+        return FileResponse(file)
+    if not (WEB / "index.html").is_file():
+        return api_error(404, "The app isn't built. Run `npm run build`, or `npm run dev` for the dev server on :5190.")
+    return FileResponse(WEB / "index.html")
 
 
 def main():

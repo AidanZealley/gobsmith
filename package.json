@@ -10,6 +10,7 @@
     "dev:web": "npm run dev -w apps/web",
     "dev:server": "uv run --project apps/server gobsmith-server",
     "build": "npm run build -w apps/web",
+    "start": "npm run build && npm run dev:server",
     "lint": "npm run lint -w apps/web",
     "typecheck": "npm run typecheck -w apps/web"
   },

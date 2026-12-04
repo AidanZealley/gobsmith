@@ -3,6 +3,7 @@ import {
   FileAudio,
   RotateCcw,
   SlidersHorizontal,
+  Trash2,
   TriangleAlert,
 } from "lucide-react"
 import { cn } from "cn"
@@ -31,7 +32,7 @@ import {
   type Take,
   type Voice,
 } from "@/api/types"
-import { api, useChange } from "@/api/voices"
+import { api, useChange, type Changed } from "@/api/voices"
 import { PlayButton, Waveform } from "@/components/player"
 import { SimilarityBadge, UseButton } from "@/components/shared"
 import { Composer, type Draft } from "./composer"
@@ -49,6 +50,7 @@ export function Forge({
   mood: moodId,
   onMood,
   onCreated,
+  onGone,
   record,
 }: {
   /** Undefined for a new voice. */
@@ -58,6 +60,8 @@ export function Forge({
   onMood: (id: string) => void
   /** The first send made the voice. */
   onCreated: (id: string) => void
+  /** Its last take was removed before it was published, so it's gone. */
+  onGone: () => void
   record: () => void
 }) {
   const change = useChange()
@@ -167,6 +171,7 @@ export function Forge({
               round={r}
               seeding={draft.from?.id}
               onLoad={load}
+              onGone={onGone}
             />
           ))}
       </div>
@@ -288,6 +293,7 @@ function RoundView({
   round,
   seeding,
   onLoad,
+  onGone,
 }: {
   voice: Voice
   mood: Mood
@@ -295,8 +301,14 @@ function RoundView({
   /** The take the composer's seed came from. */
   seeding?: string
   onLoad: (round: Round, take: Take) => void
+  onGone: () => void
 }) {
   const change = useChange()
+  const remove = useChange<Changed>()
+  const removeTake = (t: Take) =>
+    remove.mutate(() => api.removeTake(t.id), {
+      onSuccess: (c) => "deleted" in c && onGone(),
+    })
   const pending = round.takes.some((t) => t.status === "pending")
   return (
     <section className="flex flex-col gap-4">
@@ -329,6 +341,8 @@ function RoundView({
                 )
               }
               onLoad={() => onLoad(round, t)}
+              onRemove={() => removeTake(t)}
+              removing={remove.isPending}
             />
           ) : (
             <div
@@ -351,6 +365,10 @@ function RoundView({
                   >
                     Retry
                   </Button>
+                  <RemoveTake
+                    onRemove={() => removeTake(t)}
+                    disabled={remove.isPending}
+                  />
                 </>
               )}
             </div>
@@ -378,6 +396,8 @@ function TakeRow({
   seeding,
   onUse,
   onLoad,
+  onRemove,
+  removing,
 }: {
   take: Take
   /** The mood's name, for the Use tooltip. */
@@ -387,6 +407,8 @@ function TakeRow({
   seeding: boolean
   onUse: () => void
   onLoad: () => void
+  onRemove: () => void
+  removing: boolean
 }) {
   const src = audioSrc(take.id)
   return (
@@ -424,7 +446,46 @@ function TakeRow({
             : "Load its prompt and seed into the composer"}
         </TooltipContent>
       </Tooltip>
+      <RemoveTake
+        onRemove={onRemove}
+        disabled={active || removing}
+        inUse={active}
+      />
       <UseButton active={active} mood={mood} onUse={onUse} />
     </div>
+  )
+}
+
+function RemoveTake({
+  onRemove,
+  disabled,
+  inUse = false,
+}: {
+  onRemove: () => void
+  disabled: boolean
+  inUse?: boolean
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            className="text-muted-foreground"
+            aria-label="Remove this take"
+            disabled={disabled}
+            onClick={onRemove}
+          />
+        }
+      >
+        <Trash2 />
+      </TooltipTrigger>
+      <TooltipContent>
+        {inUse
+          ? "This mood uses it. Use another take first."
+          : "Remove this take"}
+      </TooltipContent>
+    </Tooltip>
   )
 }
