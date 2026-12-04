@@ -33,23 +33,28 @@ export const canRecord = () =>
   window.isSecureContext && !!navigator.mediaDevices?.getUserMedia
 
 /**
- * Capture from a mic as raw samples, from mount until unmount, restarting
- * when the device changes. `stop` hands back what's been heard as a WAV:
- * the server converts it (it can't read the browser's compressed formats).
+ * A mic, opened on mount (so permission is asked and the devices are known
+ * up front) and reopened when the device changes. Samples are only kept
+ * between `start` and `stop`, which hands them back as a WAV: the server
+ * converts it (it can't read the browser's compressed formats). Changing
+ * device mid-take starts over.
  */
 function useRecorder(device: string) {
   const chunks = React.useRef<Float32Array[]>([])
   const rate = React.useRef(48000)
-  const [elapsed, setElapsed] = React.useState(0)
+  // When the take began, or null when not recording. The audio callback
+  // can't read state, so it checks the ref that mirrors this.
+  const [startedAt, setStartedAt] = React.useState<number | null>(null)
+  const keeping = React.useRef(false)
+  const [now, setNow] = React.useState(0)
+  const [ready, setReady] = React.useState(false)
   const [devices, setDevices] = React.useState<MediaDeviceInfo[]>([])
   const [error, setError] = React.useState<string | null>(null)
 
   React.useEffect(() => {
     let stream: MediaStream | undefined
     let context: AudioContext | undefined
-    let tick: ReturnType<typeof setInterval> | undefined
     let live = true
-    chunks.current = []
     navigator.mediaDevices
       .getUserMedia({
         audio: {
@@ -74,31 +79,53 @@ function useRecorder(device: string) {
         // ScriptProcessor is deprecated but needs no separate worklet module,
         // and it's plenty for one mono stream.
         const tap = context.createScriptProcessor(4096, 1, 1)
-        tap.onaudioprocess = (e) =>
-          chunks.current.push(new Float32Array(e.inputBuffer.getChannelData(0)))
+        tap.onaudioprocess = (e) => {
+          if (keeping.current)
+            chunks.current.push(
+              new Float32Array(e.inputBuffer.getChannelData(0))
+            )
+        }
         source.connect(tap)
         tap.connect(context.destination)
-        const started = Date.now()
-        setElapsed(0)
-        tick = setInterval(
-          () => setElapsed(Math.floor((Date.now() - started) / 1000)),
-          250
-        )
+        keeping.current = false
+        setStartedAt(null)
+        setReady(true)
       })
       .catch((e: Error) => setError(e.message))
     return () => {
       live = false
-      clearInterval(tick)
+      setReady(false)
       stream?.getTracks().forEach((t) => t.stop())
       void context?.close()
     }
   }, [device])
 
+  React.useEffect(() => {
+    if (startedAt === null) return
+    const tick = setInterval(() => setNow(Date.now()), 250)
+    return () => clearInterval(tick)
+  }, [startedAt])
+
   return {
-    elapsed,
+    ready,
+    recording: startedAt !== null,
+    elapsed:
+      startedAt === null
+        ? 0
+        : Math.max(0, Math.floor((now - startedAt) / 1000)),
     devices,
     error,
-    stop: () => wav(chunks.current, rate.current),
+    start: () => {
+      chunks.current = []
+      keeping.current = true
+      setNow(Date.now())
+      setStartedAt(Date.now())
+    },
+    stop: () => {
+      keeping.current = false
+      setStartedAt(null)
+      return wav(chunks.current, rate.current)
+    },
   }
 }
 
@@ -180,8 +207,8 @@ function MicPicker({
 }
 
 /**
- * The mic bar while recording: device, stop, time. Recording starts when it
- * appears; switching mic starts over.
+ * The mic bar: device, record or stop, time. The mic opens when it appears,
+ * but recording waits for the record button; switching mic starts over.
  */
 export function RecordBar({
   onStop,
@@ -211,17 +238,28 @@ export function RecordBar({
           className="flex-1 justify-start"
         />
       )}
-      <Button
-        variant="destructive"
-        className="w-20 bg-red-500 text-white hover:bg-red-500/90 dark:bg-red-500"
-        aria-label="Stop recording"
-        disabled={!!rec.error || rec.elapsed < 1}
-        onClick={() => onStop(rec.stop())}
-      >
-        <Square className="fill-current" />
-      </Button>
+      {rec.recording ? (
+        <Button
+          variant="destructive"
+          className="w-20 bg-red-500 text-white hover:bg-red-500/90 dark:bg-red-500"
+          aria-label="Stop recording"
+          disabled={rec.elapsed < 1}
+          onClick={() => onStop(rec.stop())}
+        >
+          <Square className="fill-current" />
+        </Button>
+      ) : (
+        <Button
+          className="w-20"
+          aria-label="Start recording"
+          disabled={!!rec.error || !rec.ready}
+          onClick={rec.start}
+        >
+          <span className="size-3 rounded-full bg-red-500" />
+        </Button>
+      )}
       <span className="flex-1 pr-2 text-right text-sm text-muted-foreground tabular-nums">
-        {clock(rec.elapsed)}
+        {rec.recording ? clock(rec.elapsed) : rec.ready ? "Ready" : ""}
       </span>
     </div>
   )

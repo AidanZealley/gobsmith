@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as NewIndexRouteImport } from './routes/new/index'
+import { Route as NewDesignedRouteImport } from './routes/new/designed'
 import { Route as NewRecordedRouteImport } from './routes/new/recorded'
 import { Route as VoicesVoiceIdRouteRouteImport } from './routes/voices/$voiceId/route'
 import { Route as VoicesVoiceIdIndexRouteImport } from './routes/voices/$voiceId/index'
@@ -25,6 +26,11 @@ const IndexRoute = IndexRouteImport.update({
 const NewIndexRoute = NewIndexRouteImport.update({
   id: '/new/',
   path: '/new/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const NewDesignedRoute = NewDesignedRouteImport.update({
+  id: '/new/designed',
+  path: '/new/designed',
   getParentRoute: () => rootRouteImport,
 } as any)
 const NewRecordedRoute = NewRecordedRouteImport.update({
@@ -56,6 +62,7 @@ const VoicesVoiceIdRecordRoute = VoicesVoiceIdRecordRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/voices/$voiceId': typeof VoicesVoiceIdRouteRouteWithChildren
+  '/new/designed': typeof NewDesignedRoute
   '/new/recorded': typeof NewRecordedRoute
   '/new/': typeof NewIndexRoute
   '/voices/$voiceId/edit': typeof VoicesVoiceIdEditRoute
@@ -64,6 +71,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/new/designed': typeof NewDesignedRoute
   '/new/recorded': typeof NewRecordedRoute
   '/new': typeof NewIndexRoute
   '/voices/$voiceId/edit': typeof VoicesVoiceIdEditRoute
@@ -74,6 +82,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/voices/$voiceId': typeof VoicesVoiceIdRouteRouteWithChildren
+  '/new/designed': typeof NewDesignedRoute
   '/new/recorded': typeof NewRecordedRoute
   '/new/': typeof NewIndexRoute
   '/voices/$voiceId/edit': typeof VoicesVoiceIdEditRoute
@@ -85,6 +94,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/voices/$voiceId'
+    | '/new/designed'
     | '/new/recorded'
     | '/new/'
     | '/voices/$voiceId/edit'
@@ -93,6 +103,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/new/designed'
     | '/new/recorded'
     | '/new'
     | '/voices/$voiceId/edit'
@@ -102,6 +113,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/voices/$voiceId'
+    | '/new/designed'
     | '/new/recorded'
     | '/new/'
     | '/voices/$voiceId/edit'
@@ -112,6 +124,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   VoicesVoiceIdRouteRoute: typeof VoicesVoiceIdRouteRouteWithChildren
+  NewDesignedRoute: typeof NewDesignedRoute
   NewRecordedRoute: typeof NewRecordedRoute
   NewIndexRoute: typeof NewIndexRoute
 }
@@ -130,6 +143,13 @@ declare module '@tanstack/react-router' {
       path: '/new'
       fullPath: '/new/'
       preLoaderRoute: typeof NewIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/new/designed': {
+      id: '/new/designed'
+      path: '/new/designed'
+      fullPath: '/new/designed'
+      preLoaderRoute: typeof NewDesignedRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/new/recorded': {
@@ -188,6 +208,7 @@ const VoicesVoiceIdRouteRouteWithChildren =
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   VoicesVoiceIdRouteRoute: VoicesVoiceIdRouteRouteWithChildren,
+  NewDesignedRoute: NewDesignedRoute,
   NewRecordedRoute: NewRecordedRoute,
   NewIndexRoute: NewIndexRoute,
 }

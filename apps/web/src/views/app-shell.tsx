@@ -6,6 +6,7 @@ import {
   useRouter,
   type ErrorComponentProps,
 } from "@tanstack/react-router"
+import { cn } from "cn"
 import { AudioLines, CircleAlert, Moon, Sun, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
@@ -17,7 +18,6 @@ import {
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb"
 import { Separator } from "@/components/ui/separator"
-import { Spinner } from "@/components/ui/spinner"
 import {
   Sidebar,
   SidebarContent,
@@ -33,6 +33,7 @@ import {
   SidebarTrigger,
 } from "@/components/ui/sidebar"
 import { Backdrop } from "@/components/backdrops"
+import { GobLoader } from "@/components/mouths"
 import { Logo, useColorMode } from "@/components/shared"
 
 /**
@@ -139,21 +140,45 @@ export function Crumb({
   )
 }
 
+/**
+ * A page whose content sits in the middle of the window below the header,
+ * however little there is of it.
+ */
+export function CenteredPage({
+  className,
+  children,
+}: {
+  className?: string
+  children: React.ReactNode
+}) {
+  return (
+    // The window's height, less the header (3.5rem) and the page's padding.
+    <div
+      className={cn(
+        "flex min-h-[calc(100svh-6.5rem)] flex-col items-center justify-center md:min-h-[calc(100svh-8.5rem)]",
+        className
+      )}
+    >
+      {children}
+    </div>
+  )
+}
+
 /** A page with nothing to show but a sentence: not found, or failed. */
 export function PageMessage({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex flex-col items-center gap-4 py-24 text-center text-muted-foreground">
+    <CenteredPage className="gap-4 text-center text-muted-foreground">
       {children}
-    </div>
+    </CenteredPage>
   )
 }
 
 /** A page still loading, after a moment. */
 export function Pending() {
   return (
-    <div className="grid place-items-center py-24 text-muted-foreground">
-      <Spinner />
-    </div>
+    <CenteredPage className="text-muted-foreground">
+      <GobLoader />
+    </CenteredPage>
   )
 }
 
