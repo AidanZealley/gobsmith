@@ -5,7 +5,6 @@ import { VoicesList } from "@/views/voices-list"
 
 const search = z.object({
   tab: z.enum(["all", "favourites"]).catch("all").default("all"),
-  q: z.string().catch("").default(""),
   kinds: z
     .array(z.enum(["designed", "recorded"]))
     .catch([])
@@ -13,7 +12,10 @@ const search = z.object({
   sort: z.enum(["newest", "name", "moods"]).catch("newest").default("newest"),
 })
 
-/** The library. Its tab, search, filters and sort are in the URL, so going back to it keeps them. */
+/**
+ * The library. Its tab, filters and sort are in the URL, so going back to it
+ * keeps them. The search box isn't: it's for finding a voice now.
+ */
 export const Route = createFileRoute("/")({
   validateSearch: search,
   // The defaults stay out of the URL.

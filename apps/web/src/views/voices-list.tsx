@@ -42,8 +42,9 @@ import { VoiceMenu } from "./voice-menu"
 /**
  * The voice library's home: all voices or just favourites, a search with
  * filter and sort, and a tile per voice. A tile opens the voice's page;
- * hovering it shows play on the avatar and a menu to edit or use it. What's
- * shown is the URL's (see routes/index.tsx), so it survives going back.
+ * hovering it shows play on the avatar and a menu to edit or use it. The
+ * tab, filters and sort are the URL's (see routes/index.tsx), so they survive
+ * going back; the search is just for now.
  */
 
 const route = getRouteApi("/")
@@ -66,7 +67,8 @@ const SORTS: Record<
 
 export function VoicesList() {
   const { data: voices } = useSuspenseQuery(voicesQuery)
-  const { tab, q: query, kinds, sort } = route.useSearch()
+  const { tab, kinds, sort } = route.useSearch()
+  const [query, setQuery] = React.useState("")
   const navigate = route.useNavigate()
   // Refining the list replaces the entry: back leaves the library.
   const set = (patch: Partial<Search>) =>
@@ -107,7 +109,7 @@ export function VoicesList() {
             placeholder="Search voices"
             aria-label="Search voices"
             value={query}
-            onChange={(e) => set({ q: e.target.value })}
+            onChange={(e) => setQuery(e.target.value)}
             className="h-10 bg-background pl-9"
           />
         </div>
