@@ -239,7 +239,11 @@ function VoiceTile({
       />
 
       <div className="relative shrink-0">
-        <Monogram voice={voice} className="size-20 rounded-2xl text-xl" />
+        {/* Smaller in a list narrower than 28rem (a phone): see VoicesList's container. */}
+        <Monogram
+          voice={voice}
+          className="size-14 rounded-xl text-base @md:size-20 @md:rounded-2xl @md:text-xl"
+        />
         {published && (
           <button
             type="button"
@@ -277,7 +281,7 @@ function VoiceTile({
         <span className="max-w-full truncate leading-6 font-semibold">
           {voice.name}
         </span>
-        <span className="text-sm text-muted-foreground">
+        <span className="@max-md:hidden text-sm text-muted-foreground">
           {!published
             ? "No clip chosen yet"
             : moods === 0
