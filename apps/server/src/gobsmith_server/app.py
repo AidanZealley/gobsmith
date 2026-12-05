@@ -18,9 +18,11 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from . import engine, store
+from .effects.api import router as effects_router
 from .engine import SR
 
 app = FastAPI(title="Gobsmith")
+app.include_router(effects_router)
 
 
 @app.exception_handler(store.NotFound)

@@ -1,5 +1,5 @@
 import * as React from "react"
-import { Pause, Play } from "lucide-react"
+import { Loader2, Pause, Play } from "lucide-react"
 import { cn } from "cn"
 import { Button } from "@/components/ui/button"
 
@@ -324,3 +324,81 @@ export function PlayButton({
     </Button>
   )
 }
+
+/** The main play control in a detail page's audio player. */
+export function PlayerPlayButton({
+  src,
+  name,
+  onPlay,
+  disabled,
+  busy,
+}: {
+  src: string
+  name: string
+  onPlay: () => void
+  disabled?: boolean
+  busy?: boolean
+}) {
+  const clip = useClip(src)
+  return (
+    <Button
+      size="icon-lg"
+      className="shrink-0 rounded-full"
+      onClick={onPlay}
+      disabled={disabled || busy}
+      aria-label={busy ? "Generating" : clip.playing ? "Pause" : `Play ${name}`}
+    >
+      {busy ? (
+        <Loader2 className="animate-spin" />
+      ) : clip.playing ? (
+        <Pause />
+      ) : (
+        <Play />
+      )}
+    </Button>
+  )
+}
+
+/** Elapsed time, a seekable waveform, and total duration. */
+export function PlayerScrubber({
+  src,
+  seconds,
+  onPlay,
+  className,
+}: {
+  src: string
+  seconds: number | null
+  onPlay?: () => void
+  className?: string
+}) {
+  const player = usePlayer()
+  const loaded = player.current === src
+  const total = seconds ?? 0
+  return (
+    <div
+      className={cn(
+        "flex items-center gap-3 text-xs text-muted-foreground tabular-nums",
+        className
+      )}
+    >
+      <span className="w-8 shrink-0 text-right">
+        {time(loaded ? player.progress * total : 0)}
+      </span>
+      <Waveform
+        src={src}
+        bars={56}
+        onSeek={(fraction) => {
+          if (loaded) player.seek(fraction)
+          else onPlay?.()
+        }}
+        className="h-9 min-w-0 flex-1"
+      />
+      <span className="w-8 shrink-0">
+        {seconds !== null ? time(total) : "–:––"}
+      </span>
+    </div>
+  )
+}
+
+const time = (seconds: number) =>
+  `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`

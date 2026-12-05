@@ -126,15 +126,18 @@ class Invalid(Exception):
 
 
 def init():
+    from .effects.library import SCHEMA as EFFECTS_SCHEMA
+
     AUDIO.mkdir(parents=True, exist_ok=True)
     db = sqlite3.connect(DB)
-    db.executescript(SCHEMA)  # runs outside tx(): executescript commits as it goes
+    db.executescript(SCHEMA + EFFECTS_SCHEMA)  # runs outside tx(): executescript commits as it goes
     db.close()
     with tx() as db:
         if "sample_text" not in {col["name"] for col in db.execute("PRAGMA table_info(voices)")}:
             db.execute("ALTER TABLE voices ADD COLUMN sample_text TEXT")
         db.execute("UPDATE takes SET status = 'failed' WHERE status = 'pending'")
         db.execute("UPDATE recordings SET status = 'failed' WHERE status = 'pending'")
+        db.execute("UPDATE effect_takes SET status = 'failed' WHERE status = 'pending'")
         _restore_recording_excerpts(db)
 
 
