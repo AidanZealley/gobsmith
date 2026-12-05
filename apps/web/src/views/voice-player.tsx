@@ -4,7 +4,7 @@ import { cn } from "cn"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import type { Mood } from "@/api/types"
-import { useClip, usePlayer, Waveform } from "@/components/player"
+import { useClip, PlayerPlayButton, PlayerScrubber } from "@/components/player"
 import { moodGist, type Line } from "./voice-kit"
 
 /**
@@ -117,64 +117,25 @@ function LineError({ line }: { line: Line }) {
 }
 
 function PlayButton({ line }: { line: Line }) {
-  const clip = useClip(line.src)
   return (
-    <Button
-      size="icon-lg"
-      className="shrink-0 rounded-full"
-      onClick={line.play}
-      disabled={!line.text.trim() || line.busy}
-      aria-label={
-        line.busy
-          ? "Generating"
-          : clip.playing
-            ? "Pause"
-            : `Play ${line.mood.name}`
-      }
-    >
-      {line.busy ? (
-        <Loader2 className="animate-spin" />
-      ) : clip.playing ? (
-        <Pause />
-      ) : (
-        <Play />
-      )}
-    </Button>
+    <PlayerPlayButton
+      src={line.src}
+      name={line.mood.name}
+      onPlay={line.play}
+      disabled={!line.text.trim()}
+      busy={line.busy}
+    />
   )
 }
 
-/**
- * Elapsed, the sample's scribble waveform to drag through, and the total.
- * Before the sample has played, pressing the waveform plays it.
- */
 function Scrubber({ line, className }: { line: Line; className?: string }) {
-  const player = usePlayer()
-  const clip = useClip(line.src)
-  const total = line.seconds ?? 0
-  const loaded = player.current === line.src
   return (
-    <div
-      className={cn(
-        "flex flex-row items-center gap-3 text-xs text-muted-foreground tabular-nums",
-        className
-      )}
-    >
-      <span className="w-8 shrink-0 text-right">
-        {time(clip.progress * total)}
-      </span>
-      <Waveform
-        src={line.src}
-        bars={56}
-        onSeek={(f) => {
-          if (loaded) player.seek(f)
-          else if (line.text.trim() && !line.busy) line.play()
-        }}
-        className="h-9 min-w-0 flex-1"
-      />
-      <span className="w-8 shrink-0">
-        {line.seconds !== null ? time(total) : "–:––"}
-      </span>
-    </div>
+    <PlayerScrubber
+      src={line.src}
+      seconds={line.seconds}
+      onPlay={line.text.trim() && !line.busy ? line.play : undefined}
+      className={className}
+    />
   )
 }
 
@@ -244,6 +205,3 @@ function Track({
     </li>
   )
 }
-
-const time = (s: number) =>
-  `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`

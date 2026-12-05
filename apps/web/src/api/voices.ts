@@ -32,7 +32,7 @@ export const queryClient = new QueryClient({
   },
 })
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, {
     ...init,
     headers:
@@ -50,7 +50,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return res.json()
 }
 
-const send = <T>(method: string, path: string, body?: unknown) =>
+export const send = <T>(method: string, path: string, body?: unknown) =>
   request<T>(path, {
     method,
     body: body instanceof FormData ? body : JSON.stringify(body ?? {}),

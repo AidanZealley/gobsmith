@@ -10,10 +10,15 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as EffectsIndexRouteImport } from './routes/effects/index'
+import { Route as EffectsEffectIdRouteRouteImport } from './routes/effects/$effectId/route'
+import { Route as EffectsNewRouteImport } from './routes/effects/new'
 import { Route as NewIndexRouteImport } from './routes/new/index'
 import { Route as NewDesignedRouteImport } from './routes/new/designed'
 import { Route as NewRecordedRouteImport } from './routes/new/recorded'
 import { Route as VoicesVoiceIdRouteRouteImport } from './routes/voices/$voiceId/route'
+import { Route as EffectsEffectIdIndexRouteImport } from './routes/effects/$effectId/index'
+import { Route as EffectsEffectIdEditRouteImport } from './routes/effects/$effectId/edit'
 import { Route as VoicesVoiceIdIndexRouteImport } from './routes/voices/$voiceId/index'
 import { Route as VoicesVoiceIdEditRouteImport } from './routes/voices/$voiceId/edit'
 import { Route as VoicesVoiceIdRecordRouteImport } from './routes/voices/$voiceId/record'
@@ -21,6 +26,21 @@ import { Route as VoicesVoiceIdRecordRouteImport } from './routes/voices/$voiceI
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const EffectsIndexRoute = EffectsIndexRouteImport.update({
+  id: '/effects/',
+  path: '/effects/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const EffectsEffectIdRouteRoute = EffectsEffectIdRouteRouteImport.update({
+  id: '/effects/$effectId',
+  path: '/effects/$effectId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const EffectsNewRoute = EffectsNewRouteImport.update({
+  id: '/effects/new',
+  path: '/effects/new',
   getParentRoute: () => rootRouteImport,
 } as any)
 const NewIndexRoute = NewIndexRouteImport.update({
@@ -43,6 +63,16 @@ const VoicesVoiceIdRouteRoute = VoicesVoiceIdRouteRouteImport.update({
   path: '/voices/$voiceId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const EffectsEffectIdIndexRoute = EffectsEffectIdIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => EffectsEffectIdRouteRoute,
+} as any)
+const EffectsEffectIdEditRoute = EffectsEffectIdEditRouteImport.update({
+  id: '/edit',
+  path: '/edit',
+  getParentRoute: () => EffectsEffectIdRouteRoute,
+} as any)
 const VoicesVoiceIdIndexRoute = VoicesVoiceIdIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -61,71 +91,102 @@ const VoicesVoiceIdRecordRoute = VoicesVoiceIdRecordRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/effects/$effectId': typeof EffectsEffectIdRouteRouteWithChildren
   '/voices/$voiceId': typeof VoicesVoiceIdRouteRouteWithChildren
+  '/effects/new': typeof EffectsNewRoute
   '/new/designed': typeof NewDesignedRoute
   '/new/recorded': typeof NewRecordedRoute
+  '/effects/': typeof EffectsIndexRoute
   '/new/': typeof NewIndexRoute
+  '/effects/$effectId/edit': typeof EffectsEffectIdEditRoute
   '/voices/$voiceId/edit': typeof VoicesVoiceIdEditRoute
   '/voices/$voiceId/record': typeof VoicesVoiceIdRecordRoute
+  '/effects/$effectId/': typeof EffectsEffectIdIndexRoute
   '/voices/$voiceId/': typeof VoicesVoiceIdIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/effects/new': typeof EffectsNewRoute
   '/new/designed': typeof NewDesignedRoute
   '/new/recorded': typeof NewRecordedRoute
+  '/effects': typeof EffectsIndexRoute
   '/new': typeof NewIndexRoute
+  '/effects/$effectId/edit': typeof EffectsEffectIdEditRoute
   '/voices/$voiceId/edit': typeof VoicesVoiceIdEditRoute
   '/voices/$voiceId/record': typeof VoicesVoiceIdRecordRoute
+  '/effects/$effectId': typeof EffectsEffectIdIndexRoute
   '/voices/$voiceId': typeof VoicesVoiceIdIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/effects/$effectId': typeof EffectsEffectIdRouteRouteWithChildren
   '/voices/$voiceId': typeof VoicesVoiceIdRouteRouteWithChildren
+  '/effects/new': typeof EffectsNewRoute
   '/new/designed': typeof NewDesignedRoute
   '/new/recorded': typeof NewRecordedRoute
+  '/effects/': typeof EffectsIndexRoute
   '/new/': typeof NewIndexRoute
+  '/effects/$effectId/edit': typeof EffectsEffectIdEditRoute
   '/voices/$voiceId/edit': typeof VoicesVoiceIdEditRoute
   '/voices/$voiceId/record': typeof VoicesVoiceIdRecordRoute
+  '/effects/$effectId/': typeof EffectsEffectIdIndexRoute
   '/voices/$voiceId/': typeof VoicesVoiceIdIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/effects/$effectId'
     | '/voices/$voiceId'
+    | '/effects/new'
     | '/new/designed'
     | '/new/recorded'
+    | '/effects/'
     | '/new/'
+    | '/effects/$effectId/edit'
     | '/voices/$voiceId/edit'
     | '/voices/$voiceId/record'
+    | '/effects/$effectId/'
     | '/voices/$voiceId/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/effects/new'
     | '/new/designed'
     | '/new/recorded'
+    | '/effects'
     | '/new'
+    | '/effects/$effectId/edit'
     | '/voices/$voiceId/edit'
     | '/voices/$voiceId/record'
+    | '/effects/$effectId'
     | '/voices/$voiceId'
   id:
     | '__root__'
     | '/'
+    | '/effects/$effectId'
     | '/voices/$voiceId'
+    | '/effects/new'
     | '/new/designed'
     | '/new/recorded'
+    | '/effects/'
     | '/new/'
+    | '/effects/$effectId/edit'
     | '/voices/$voiceId/edit'
     | '/voices/$voiceId/record'
+    | '/effects/$effectId/'
     | '/voices/$voiceId/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  EffectsEffectIdRouteRoute: typeof EffectsEffectIdRouteRouteWithChildren
   VoicesVoiceIdRouteRoute: typeof VoicesVoiceIdRouteRouteWithChildren
+  EffectsNewRoute: typeof EffectsNewRoute
   NewDesignedRoute: typeof NewDesignedRoute
   NewRecordedRoute: typeof NewRecordedRoute
+  EffectsIndexRoute: typeof EffectsIndexRoute
   NewIndexRoute: typeof NewIndexRoute
 }
 
@@ -136,6 +197,27 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/effects/': {
+      id: '/effects/'
+      path: '/effects'
+      fullPath: '/effects/'
+      preLoaderRoute: typeof EffectsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/effects/$effectId': {
+      id: '/effects/$effectId'
+      path: '/effects/$effectId'
+      fullPath: '/effects/$effectId'
+      preLoaderRoute: typeof EffectsEffectIdRouteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/effects/new': {
+      id: '/effects/new'
+      path: '/effects/new'
+      fullPath: '/effects/new'
+      preLoaderRoute: typeof EffectsNewRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/new/': {
@@ -166,6 +248,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof VoicesVoiceIdRouteRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/effects/$effectId/': {
+      id: '/effects/$effectId/'
+      path: '/'
+      fullPath: '/effects/$effectId/'
+      preLoaderRoute: typeof EffectsEffectIdIndexRouteImport
+      parentRoute: typeof EffectsEffectIdRouteRoute
+    }
+    '/effects/$effectId/edit': {
+      id: '/effects/$effectId/edit'
+      path: '/edit'
+      fullPath: '/effects/$effectId/edit'
+      preLoaderRoute: typeof EffectsEffectIdEditRouteImport
+      parentRoute: typeof EffectsEffectIdRouteRoute
+    }
     '/voices/$voiceId/': {
       id: '/voices/$voiceId/'
       path: '/'
@@ -190,6 +286,19 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface EffectsEffectIdRouteRouteChildren {
+  EffectsEffectIdEditRoute: typeof EffectsEffectIdEditRoute
+  EffectsEffectIdIndexRoute: typeof EffectsEffectIdIndexRoute
+}
+
+const EffectsEffectIdRouteRouteChildren: EffectsEffectIdRouteRouteChildren = {
+  EffectsEffectIdEditRoute: EffectsEffectIdEditRoute,
+  EffectsEffectIdIndexRoute: EffectsEffectIdIndexRoute,
+}
+
+const EffectsEffectIdRouteRouteWithChildren =
+  EffectsEffectIdRouteRoute._addFileChildren(EffectsEffectIdRouteRouteChildren)
+
 interface VoicesVoiceIdRouteRouteChildren {
   VoicesVoiceIdEditRoute: typeof VoicesVoiceIdEditRoute
   VoicesVoiceIdRecordRoute: typeof VoicesVoiceIdRecordRoute
@@ -207,9 +316,12 @@ const VoicesVoiceIdRouteRouteWithChildren =
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  EffectsEffectIdRouteRoute: EffectsEffectIdRouteRouteWithChildren,
   VoicesVoiceIdRouteRoute: VoicesVoiceIdRouteRouteWithChildren,
+  EffectsNewRoute: EffectsNewRoute,
   NewDesignedRoute: NewDesignedRoute,
   NewRecordedRoute: NewRecordedRoute,
+  EffectsIndexRoute: EffectsIndexRoute,
   NewIndexRoute: NewIndexRoute,
 }
 export const routeTree = rootRouteImport

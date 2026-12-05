@@ -26,6 +26,17 @@ npm start       # or: build the app, and the server serves it and the APIs on :8
 
 The first run downloads about 7 GB of model weights into the Hugging Face cache (`~/.cache/huggingface`). Start-up then loads and warms both TTS models, which takes 10–20 s.
 
+## Enable sound-effect generation
+
+Set up [Stability AI's MLX runner](https://github.com/Stability-AI/stable-audio-3/tree/main/optimized/mlx)
+with `./install.sh` in its `optimized/mlx` directory. Set `GOBSMITH_STABLE_AUDIO_MLX` to the absolute path
+of that directory when starting Gobsmith. The runner downloads the Small SFX weights on first use.
+
+`POST /api/effects/rounds` accepts a `prompt`, `seconds` (1–120), and an optional `name` for a new effect
+or `effect` ID for another round. It queues three takes. Poll `GET /api/effects/{id}` for their status.
+Ready takes are served at `/files/{takeId}.wav`. Use `PATCH /api/effects/{id}` with a take ID in `clip`
+to select it.
+
 ## Use a voice from your app
 
 The server speaks OpenAI's speech API, so any OpenAI client works with `base_url` set to `http://<host>:8790/v1`.

@@ -8,7 +8,7 @@ import {
   type ErrorComponentProps,
 } from "@tanstack/react-router"
 import { cn } from "cn"
-import { AudioLines, CircleAlert, Mic, Moon, Sun, X } from "lucide-react"
+import { AudioLines, CircleAlert, Mic, Moon, Sun, Waves, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
   Breadcrumb,
@@ -47,6 +47,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const mode = useColorMode()
   const matchRoute = useMatchRoute()
   const isVoiceCreation = Boolean(matchRoute({ to: "/new" }))
+  const isEffects = Boolean(matchRoute({ to: "/effects", fuzzy: true }))
   const crumbs = useMatches().flatMap((m) =>
     m.staticData.crumb ? [{ id: m.id, Crumb: m.staticData.crumb }] : []
   )
@@ -67,7 +68,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <SidebarMenu>
               <SidebarMenuItem>
                 <SidebarMenuButton
-                  isActive={!isVoiceCreation}
+                  isActive={!isVoiceCreation && !isEffects}
                   tooltip="Voices"
                   render={<Link to="/" />}
                 >
@@ -83,6 +84,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 >
                   <Mic />
                   <span>Voice Creation</span>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuButton
+                  isActive={isEffects}
+                  tooltip="Effects"
+                  render={<Link to="/effects" />}
+                >
+                  <Waves />
+                  <span>Effects</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
             </SidebarMenu>
