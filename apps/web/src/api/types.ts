@@ -14,6 +14,9 @@ export type Mood = {
   clip: string | null
   /** Designed moods: the base clip this mood's clip was chosen against. */
   rootClip: string | null
+  /** Selected excerpts used by a recorded mood. */
+  referenceClips?: string[]
+  referenceFull?: boolean
   created: number
   /** What its clip says, how long it is, and, for takes, how it was made. */
   text: string | null
@@ -67,7 +70,7 @@ export type Sentence = {
   /** Where it sits in the recording, in seconds. */
   start: number
   end: number
-  /** 5–15 s, so it's cut to its own clip and can be a mood's clip. */
+  /** Has audio and can be used in a reference. */
   usable: boolean
   similarity: number | null
 }
@@ -100,6 +103,10 @@ export const baseOf = (voice: VoiceSummary) =>
   voice.moods.find((m) => m.id === "base")!
 
 /** Apps can use it once its base voice has a clip. */
+/** A cached single-clip mood can predate reference selection. */
+export const referenceClipsOf = (mood: Mood) =>
+  mood.referenceClips ?? (mood.clip ? [mood.clip] : [])
+
 export const isPublished = (voice: VoiceSummary) => !!baseOf(voice).clip
 
 /**

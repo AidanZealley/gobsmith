@@ -97,6 +97,16 @@ def patch_mood(id: str, mood: str, r: MoodPatch):
     return store.voice(id)
 
 
+class ReferenceClipSelection(BaseModel):
+    selected: bool
+
+
+@app.put("/api/voices/{id}/moods/{mood}/reference/{clip}")
+def select_reference_clip(id: str, mood: str, clip: str, r: ReferenceClipSelection):
+    store.select_reference_clip(id, mood, clip, r.selected)
+    return store.voice(id)
+
+
 @app.delete("/api/voices/{id}/moods/{mood}")
 def delete_mood(id: str, mood: str):
     store.delete_mood(id, mood)

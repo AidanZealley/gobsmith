@@ -64,7 +64,7 @@ function RecordCard() {
     <Way
       title="Clone a recording"
       description="Upload audio of one person, or read a script into your mic. Then choose the clips that sound most like them."
-      note="Min 5 sec · Best 3 min"
+      note="Any length · Around 3 min for more excerpts"
       to="/new/recorded"
       action="Start recording"
       onPointerEnter={sound.start}
@@ -76,7 +76,7 @@ function RecordCard() {
           <MicDoodle frame={sound.frame} className="h-auto w-[34%]" />
         </Disc>
       </Stage>
-      <Amount className="bottom-4 left-[12%]" label="Min" value="5 sec" />
+      <Amount className="bottom-4 left-[12%]" label="Start" value="0 sec" />
       <Amount className="right-[12%] bottom-4" label="Best" value="3 min" />
     </Way>
   )
