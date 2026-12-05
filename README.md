@@ -56,7 +56,7 @@ audio/<id>.wav     every take, recording and cut sentence, named by its id; a fi
 
 - A **voice** is one person; its **moods** are clips of that person, and the mood `base` is the voice itself. A mood's clip is the take or sentence it uses; picking one publishes it straight away.
 - Designed voices get takes from **rounds**: a prompt and a line sent for one mood, making three takes (one if the seed is pinned).
-- Recorded voices get them from **recordings**: Whisper transcribes them and they're cut into sentences; the 5–15 s ones can be used.
+- Whisper cuts detected speech in **recordings** into excerpts. Select one or more excerpts for each mood. Gobsmith joins them with short pauses. The same selection reuses the same reference regardless of click order. You can add a clip while the current selection is under 15 s.
 - Takes and recordings are `pending` while the GPU works on them, then `ready` or `failed`. A restart marks unfinished work failed; the app offers to retry it.
 - A voice is created by its first round or recording, so there are no empty drafts. Removing an unpublished voice's last take or recording removes the voice too, and a round goes with its last take.
 
@@ -67,6 +67,7 @@ The creator API (`/api`, used by the app):
 | `GET /api/voices`, `GET /api/voices/{id}` | the library, and one voice with its history |
 | `PATCH`/`DELETE /api/voices/{id}` | `name`, `favourite`, `lang` |
 | `POST /api/voices/{id}/moods`, `PATCH`/`DELETE …/moods/{mood}` | add a mood; rename it or set its `clip` |
+| `PUT /api/voices/{id}/moods/{mood}/reference/{clip}` | select or deselect a recorded excerpt with `{selected}` |
 | `POST /api/rounds` | a round of takes; without `voice`, it creates a designed voice |
 | `POST /api/rounds/{id}/takes`, `POST /api/takes/{id}/retry` | three more takes; retry a failed one |
 | `POST /api/recordings` (multipart) | a recording; without `voice`, it creates a recorded voice |

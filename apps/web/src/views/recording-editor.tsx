@@ -1,6 +1,14 @@
 import * as React from "react"
 import { useNavigate } from "@tanstack/react-router"
-import { Mic, ScrollText, Trash2, TriangleAlert, Upload } from "lucide-react"
+import {
+  Check,
+  Mic,
+  Plus,
+  ScrollText,
+  Trash2,
+  TriangleAlert,
+  Upload,
+} from "lucide-react"
 import { cn } from "cn"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -11,7 +19,13 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover"
 import { Spinner } from "@/components/ui/spinner"
-import { audioSrc, baseOf, type Recording, type Voice } from "@/api/types"
+import {
+  audioSrc,
+  baseOf,
+  referenceClipsOf,
+  type Recording,
+  type Voice,
+} from "@/api/types"
 import { api, useChange, type Changed } from "@/api/voices"
 import {
   Tooltip,
@@ -19,7 +33,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip"
 import { PlayButton } from "@/components/player"
-import { SimilarityBadge, UseButton } from "@/components/shared"
+import { SimilarityBadge } from "@/components/shared"
 import { MoodPicker } from "./composer"
 import { VoiceName } from "./forge"
 import { useOpenAtLatest } from "./voice-kit"
@@ -51,6 +65,7 @@ export function RecordingEditor({
 }) {
   const change = useChange()
   const moodId = voice.moods.some((m) => m.id === mood) ? mood : "base"
+  const selection = useChange()
   const [naming, setNaming] = React.useState(false)
   const [recording, setRecording] = React.useState(false)
   const askName = useNamePrompt(voice)
@@ -104,9 +119,21 @@ export function RecordingEditor({
         )}
         {recordings.map((r) => (
           <React.Fragment key={r.id}>
-            <RecordingView voice={voice} moodId={moodId} recording={r} />
+            <RecordingView
+              voice={voice}
+              moodId={moodId}
+              recording={r}
+              selecting={selection.isPending}
+              onSelect={(clip, selected) =>
+                selection.mutate(() =>
+                  api.selectReferenceClip(voice.id, moodId, clip, selected)
+                )
+              }
+            />
             {askName &&
-              r.sentences.some((s) => s.id === baseOf(voice).clip) && (
+              r.sentences.some((s) =>
+                referenceClipsOf(baseOf(voice)).includes(s.id)
+              ) && (
                 <NamePrompt
                   voice={voice}
                   suggestions={namesFromRecording(r.name)}
@@ -141,18 +168,19 @@ export function RecordingEditor({
               onNewMood={() => setNaming(true)}
             />
             <Popover>
-              <PopoverTrigger
-                render={
-                  <Button variant="ghost" size="sm" className="ml-auto" />
-                }
-              >
+              <PopoverTrigger render={<Button variant="ghost" size="sm" />}>
                 <ScrollText /> Script
               </PopoverTrigger>
-              <PopoverContent side="top" align="end" className="w-96">
+              <PopoverContent side="top" align="start" className="w-96">
                 <Script moodId={moodId} className="max-h-64 text-sm" />
               </PopoverContent>
             </Popover>
-            <Button variant="outline" size="sm" onClick={files.open}>
+            <Button
+              variant="outline"
+              size="sm"
+              className="ml-auto"
+              onClick={files.open}
+            >
               <Upload /> Upload
             </Button>
             {files.input}
@@ -187,10 +215,14 @@ function RecordingView({
   voice,
   moodId,
   recording: r,
+  selecting,
+  onSelect,
 }: {
   voice: Voice
   moodId: string
   recording: Recording
+  selecting: boolean
+  onSelect: (id: string, selected: boolean) => void
 }) {
   const change = useChange()
   const remove = useChange<Changed>()
@@ -199,7 +231,7 @@ function RecordingView({
   const clips = r.sentences.filter((s) => s.usable)
   // A sentence of it is a mood's clip: the server won't remove it.
   const inUse = voice.moods.some((m) =>
-    r.sentences.some((s) => s.id === m.clip)
+    r.sentences.some((s) => referenceClipsOf(m).includes(s.id))
   )
   return (
     <section className="flex flex-col gap-4">
@@ -257,11 +289,25 @@ function RecordingView({
           </div>
         ) : clips.length === 0 ? (
           <p className="px-4 py-4 text-sm text-muted-foreground">
-            No usable sentences: none was 5–15 seconds of one clear speaker.
+            No speech detected in this recording.
           </p>
         ) : (
           clips.map((s) => {
-            const active = mood.clip === s.id
+            const active = referenceClipsOf(mood).includes(s.id)
+            const blocked = !active && mood.referenceFull
+            const SelectIcon = active ? Check : Plus
+            const button = (
+              <Button
+                size="sm"
+                variant={active ? "secondary" : "outline"}
+                aria-pressed={active}
+                className={blocked ? "pointer-events-none" : undefined}
+                disabled={blocked || selecting}
+                onClick={() => onSelect(s.id, !active)}
+              >
+                <SelectIcon /> {active ? "Selected" : "Use"}
+              </Button>
+            )
             return (
               <div
                 key={s.id}
@@ -280,15 +326,23 @@ function RecordingView({
                     <SimilarityBadge value={s.similarity} />
                   </span>
                 )}
-                <UseButton
-                  active={active}
-                  mood={mood.name}
-                  onUse={() =>
-                    change.mutate(() =>
-                      api.patchMood(voice.id, moodId, { clip: s.id })
-                    )
-                  }
-                />
+                {blocked ? (
+                  <Tooltip>
+                    <TooltipTrigger
+                      render={
+                        <span className="inline-flex rounded-md" tabIndex={0} />
+                      }
+                    >
+                      {button}
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      You have at least 15 seconds selected. Remove a clip to
+                      add another.
+                    </TooltipContent>
+                  </Tooltip>
+                ) : (
+                  button
+                )}
               </div>
             )
           })

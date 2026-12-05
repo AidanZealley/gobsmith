@@ -135,7 +135,7 @@ export function NewRecording({
                     One person, clear speech, any length.
                     <span className="max-md:hidden">
                       {" "}
-                      Gobsmith finds the best 5–15 second sentences to use.
+                      Gobsmith finds excerpts of speech you can use.
                     </span>
                   </p>
                 </div>
@@ -267,8 +267,7 @@ export function NewRecording({
           <span className="flex flex-col">
             <span className="font-medium">Best with 3 minutes of speech</span>
             <span className="text-sm text-muted-foreground">
-              Minimum 5 seconds. Gobsmith picks out the best 5–15 second
-              sentences.
+              Longer recordings give you more excerpts to choose from.
             </span>
           </span>
         </div>
@@ -304,7 +303,8 @@ function RecordingDuration({ seconds }: { seconds: number }) {
         <MicDoodle className="relative top-4 h-12 w-9" />
         <div className="absolute inset-x-0 -bottom-2 flex justify-between px-1 text-center text-xs/4 text-muted-foreground">
           <span className="w-11">
-            <span className="block font-medium text-foreground">Min</span>5 sec
+            <span className="block font-medium text-foreground">Start</span>0
+            sec
           </span>
           <span className="w-11">
             <span className="block font-medium text-foreground">Best</span>3 min
@@ -312,7 +312,7 @@ function RecordingDuration({ seconds }: { seconds: number }) {
         </div>
       </div>
       <figcaption className="mx-4 max-w-sm text-center text-sm text-balance text-muted-foreground">
-        For best quality of the cloned voice, provide 3 minutes of samples
+        Upload around 3 minutes for more excerpts to choose from.
       </figcaption>
     </figure>
   )

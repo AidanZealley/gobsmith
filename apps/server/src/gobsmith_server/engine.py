@@ -24,7 +24,6 @@ MODELS = {
 # A voice's language as Qwen3-TTS names it. Voices store the ISO code, which is also what Whisper and apps use.
 LANGS = {"en": "english", "zh": "chinese", "de": "german", "fr": "french", "es": "spanish", "it": "italian",
          "pt": "portuguese", "ru": "russian", "ja": "japanese", "ko": "korean"}
-CLIP_SECONDS = (5, 15)  # how long a usable reference clip is
 STREAM_INTERVAL_S = 0.32  # audio chunk length while streaming; the research measured ~0.55 s to first audio
 
 gpu = ThreadPoolExecutor(max_workers=1)  # the single owner of the GPU
@@ -56,6 +55,9 @@ SPEAKER_MEAN = np.load(HERE / "speaker_mean.npy")
 
 def _embed(audio):
     """Centred, unit-length speaker embedding from the clone model's own speaker encoder."""
+    # Give the speaker encoder enough audio for its feature window.
+    if len(audio) < SR // 10:
+        audio = np.pad(audio, (0, SR // 10 - len(audio)))
     e = np.array(_model("clone").extract_speaker_embedding(mx.array(audio.astype(np.float32))).astype(mx.float32)).ravel()
     e = e / np.linalg.norm(e) - SPEAKER_MEAN
     return e / np.linalg.norm(e)
@@ -106,32 +108,27 @@ def _cut_recording(id):
         return
     path = store.audio(id)
     segments = _model("asr").generate(str(path), language=job["lang"], word_timestamps=True).segments
-    audio = sf.read(path, dtype="float32")[0]
     out = []
-    for s in group_sentences(segments):
-        usable = CLIP_SECONDS[0] <= s["end"] - s["start"] <= CLIP_SECONDS[1]
-        similarity = None
-        sid = store.new_id()
-        if usable:
-            # A little air either side, without reaching into the neighbouring sentences.
-            prev_end = out[-1]["end"] if out else 0
-            start = max(prev_end, s["start"] - 0.15)
-            end = min(len(audio) / SR, s["end"] + 0.25)
-            clip = audio[int(start * SR):int(end * SR)]
-            sf.write(store.audio(sid), clip, SR)
+    with sf.SoundFile(path) as recording:
+        for sentence in group_sentences(segments):
+            previous_end = out[-1]["end"] if out else 0
+            clip = store.read_excerpt(recording, sentence["start"], sentence["end"], previous_end)
+            if not len(clip):
+                continue
+            sid = store.new_id()
+            sf.write(store.audio(sid), clip, recording.samplerate)
             similarity = _similarity(clip, job["base_clip"])
-        out.append(dict(id=sid, text=s["text"], start=round(s["start"], 2), end=round(s["end"], 2), usable=usable,
-                        similarity=similarity))
+            out.append(dict(id=sid, text=sentence["text"], start=round(sentence["start"], 2),
+                            end=round(sentence["end"], 2), usable=True, similarity=similarity))
     store.finish_recording(id, out)
 
 
-def group_sentences(segments, gap=1.0):
+def group_sentences(segments):
     """Whisper segments (with word timings) -> sentences, each {text, start, end}.
 
     A sentence ends at end punctuation or at the end of a segment, since Whisper often leaves punctuation out when it
     times words but still breaks segments between sentences; those get a full stop. Words it was unsure of (often a
-    hallucinated tail on silence) are dropped. Short sentences then join the next one until they reach a usable length,
-    as long as the speaker didn't pause long between them, so a recording of short sentences still gives clips.
+    hallucinated tail on silence) are dropped. Each sentence with detected words can become its own clip.
     """
     def sentence(words):
         text = " ".join(w["word"].strip() for w in words)
@@ -149,15 +146,7 @@ def group_sentences(segments, gap=1.0):
                 cur = []
         if cur:
             sentences.append(sentence(cur))
-    merged = []
-    for s in sentences:
-        last = merged[-1] if merged else None
-        if (last and last["end"] - last["start"] < CLIP_SECONDS[0] and s["end"] - last["start"] <= CLIP_SECONDS[1]
-                and s["start"] - last["end"] < gap):
-            last.update(text=f"{last['text']} {s['text']}", end=s["end"])
-        else:
-            merged.append(s)
-    return merged
+    return [s for s in sentences if any(char.isalnum() for char in s["text"])]
 
 
 ENDS = (".", "!", "?", "…")

@@ -171,6 +171,54 @@ class Recorded(unittest.TestCase):
         self.assertEqual(v["moods"][0]["text"], "It is ten degrees in Leicester.")
         self.assertEqual(api.delete(f"/api/recordings/{rec['id']}").status_code, 400)  # in use
 
+    def test_recorded_reference_selection_allows_one_clip_past_limit(self):
+        v = self.upload(name="Combined")
+        for _ in range(2):
+            v = self.upload(voice=v["id"])
+        recordings = v["recordings"]
+        first, second, third = [next(s["id"] for s in r["sentences"] if s["usable"]) for r in recordings]
+        for clip in (first, second, third):
+            sf.write(store.audio(clip), np.zeros(8 * SR, np.int16), SR)
+        mood_url = f"/api/voices/{v['id']}/moods/base"
+        api.patch(mood_url, json={"clip": first})  # an existing single-clip mood
+
+        def select(clip, selected=True):
+            return api.put(f"{mood_url}/reference/{clip}", json={"selected": selected})
+
+        response = select(second)
+        self.assertEqual(response.status_code, 200, response.text)
+        mood = response.json()["moods"][0]
+        self.assertCountEqual(mood["referenceClips"], [first, second])
+        self.assertTrue(mood["referenceFull"])
+        self.assertEqual(sf.info(store.audio(mood["clip"])).frames, round(16.15 * SR))
+        self.assertEqual(store.resolve(v["id"], "base"), (mood["clip"], mood["text"], "en"))
+        self.assertEqual(select(second).json()["moods"][0]["clip"], mood["clip"])
+        self.assertEqual(select(third).status_code, 400)
+        self.assertEqual(api.delete(f"/api/recordings/{recordings[1]['id']}").status_code, 400)
+
+        self.assertEqual(select(second, False).json()["moods"][0]["clip"], first)
+        self.assertEqual(select(first, False).json()["moods"][0]["referenceClips"], [])
+        self.assertEqual(select(second).status_code, 200)
+        self.assertEqual(select(first).json()["moods"][0]["clip"], mood["clip"])
+        self.assertEqual(select(first, False).status_code, 200)
+        self.assertEqual(select(second, False).status_code, 200)
+        self.assertIsNone(store.resolve(v["id"], "base"))
+        self.assertEqual(api.delete(f"/api/voices/{v['id']}").status_code, 200)
+        self.assertFalse(store.audio(mood["clip"]).exists())
+
+    def test_previously_excluded_excerpt_becomes_selectable_without_upload(self):
+        voice = self.upload()
+        recording = voice["recordings"][0]
+        short = recording["sentences"][0]
+        self.assertFalse(short["usable"])
+        store.init()
+        restored = store.voice(voice["id"])["recordings"][0]["sentences"][0]
+        self.assertEqual(restored["id"], short["id"])
+        self.assertTrue(restored["usable"])
+        self.assertLess(sf.info(store.audio(short["id"])).duration, 2)
+        url = f"/api/voices/{voice['id']}/moods/base/reference/{short['id']}"
+        self.assertEqual(api.put(url, json={"selected": True}).status_code, 200)
+
     def test_removing_a_drafts_last_recording_removes_the_voice(self):
         v = self.upload(name="Gone")
         first = v["recordings"][0]["id"]
@@ -219,13 +267,13 @@ class Sentences(unittest.TestCase):
     def segment(self, *spec):
         return {"words": [dict(word=w, start=s, end=e, probability=p) for w, s, e, p in spec]}
 
-    def test_short_sentences_join_until_usable(self):
+    def test_detected_words_make_short_and_long_excerpts(self):
         out = engine.group_sentences([
-            self.segment((" One.", 0, 2, 0.9), (" Two.", 2.2, 4, 0.9)),
-            self.segment((" Three", 4.2, 6, 0.9)),  # no punctuation: the segment's end ends it
-            self.segment((" Then a long pause", 9, 20, 0.9), (" timeIAM", 20, 20.1, 0.01))])
-        self.assertEqual([s["text"] for s in out], ["One. Two. Three.", "Then a long pause."])
-        self.assertEqual([(s["start"], s["end"]) for s in out], [(0, 6), (9, 20)])
+            self.segment((" One.", 0, 0.8, 0.9), (" Two.", 1, 2, 0.9)),
+            self.segment((" Three", 2.2, 4.2, 0.9)),  # no punctuation: the segment's end ends it
+            self.segment((" A long excerpt", 9, 25, 0.9), (" timeIAM", 25, 25.1, 0.01))])
+        self.assertEqual([s["text"] for s in out], ["One.", "Two.", "Three.", "A long excerpt."])
+        self.assertEqual([(s["start"], s["end"]) for s in out], [(0, 0.8), (1, 2), (2.2, 4.2), (9, 25)])
 
 
 class WebApp(unittest.TestCase):

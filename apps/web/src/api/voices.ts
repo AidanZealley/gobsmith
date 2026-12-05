@@ -110,6 +110,15 @@ export const api = {
     mood: string,
     patch: { name?: string; clip?: string }
   ) => send<Voice>("PATCH", `/api/voices/${id}/moods/${mood}`, patch),
+  selectReferenceClip: (
+    id: string,
+    mood: string,
+    clip: string,
+    selected: boolean
+  ) =>
+    send<Voice>("PUT", `/api/voices/${id}/moods/${mood}/reference/${clip}`, {
+      selected,
+    }),
   /** Not the base voice: that's the voice itself. */
   deleteMood: (id: string, mood: string) =>
     send<Voice>("DELETE", `/api/voices/${id}/moods/${mood}`),

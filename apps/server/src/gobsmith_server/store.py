@@ -12,12 +12,16 @@ has a clip, and only then do apps see it (`/v1`).
 Takes and recordings carry a status: `pending` while the GPU works on them, then `ready` or `failed`. A restart drops
 in-flight work, so `init()` marks anything still pending as failed, ready to retry.
 """
-import os, random, re, secrets, sqlite3, string, time, uuid
-from contextlib import contextmanager
+import json, os, random, re, secrets, sqlite3, string, time, uuid
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
+
+import soundfile as sf
 
 DATA = Path(os.environ.get("GOBSMITH_DATA") or Path.home() / "Library/Application Support/Gobsmith")
 AUDIO = DATA / "audio"
+REFERENCE_LIMIT = 15
+REFERENCE_GAP = 0.15
 DB = DATA / "gobsmith.db"
 
 SCHEMA = """
@@ -80,8 +84,18 @@ CREATE TABLE IF NOT EXISTS sentences (
   text       TEXT NOT NULL,
   start      REAL NOT NULL,
   end        REAL NOT NULL,
-  usable     INTEGER NOT NULL,  -- 5-15 s, so it was cut to its own file and can be a mood's clip
+  usable     INTEGER NOT NULL,  -- this excerpt has its own audio file and can be a mood's clip
   similarity REAL
+);
+CREATE TABLE IF NOT EXISTS combined_references (
+  id      TEXT PRIMARY KEY,
+  voice   TEXT NOT NULL,
+  mood    TEXT NOT NULL,
+  sources TEXT NOT NULL,  -- JSON array of selected sentence ids
+  text    TEXT NOT NULL,
+  seconds REAL NOT NULL,
+  UNIQUE (voice, mood, sources),
+  FOREIGN KEY (voice, mood) REFERENCES moods(voice, id) ON DELETE CASCADE
 );
 CREATE INDEX IF NOT EXISTS rounds_by_voice ON rounds(voice);
 CREATE INDEX IF NOT EXISTS takes_by_round ON takes(round);
@@ -95,6 +109,11 @@ CREATE VIEW IF NOT EXISTS clips AS
   UNION ALL
   SELECT s.id, c.voice, c.mood, s.text, s.end - s.start, NULL, NULL
     FROM sentences s JOIN recordings c ON c.id = s.recording WHERE s.usable;
+
+CREATE VIEW IF NOT EXISTS speech_clips AS
+  SELECT * FROM clips
+  UNION ALL
+  SELECT id, voice, mood, text, seconds, NULL, NULL FROM combined_references;
 """
 
 
@@ -116,6 +135,7 @@ def init():
             db.execute("ALTER TABLE voices ADD COLUMN sample_text TEXT")
         db.execute("UPDATE takes SET status = 'failed' WHERE status = 'pending'")
         db.execute("UPDATE recordings SET status = 'failed' WHERE status = 'pending'")
+        _restore_recording_excerpts(db)
 
 
 @contextmanager
@@ -193,15 +213,18 @@ def _take(t):
 def _moods(db, voice=None):
     """Moods by voice, base first, each with what its clip says and how it was made."""
     rows = db.execute(
-        "SELECT m.voice, m.id, m.name, m.clip, m.root_clip, m.created, c.text, c.seconds, c.seed, c.prompt "
-        "FROM moods m LEFT JOIN clips c ON c.id = m.clip "
+        "SELECT m.voice, m.id, m.name, m.clip, m.root_clip, m.created, c.text, c.seconds, c.seed, c.prompt, refs.sources, s.id AS sentence "
+        "FROM moods m LEFT JOIN speech_clips c ON c.id = m.clip "
+        "LEFT JOIN combined_references refs ON refs.id = m.clip LEFT JOIN sentences s ON s.id = m.clip "
         + ("WHERE m.voice = ? " if voice else "") + "ORDER BY m.id != 'base', m.created",
         (voice,) if voice else ())
     out = {}
     for m in rows:
         out.setdefault(m["voice"], []).append(
             dict(id=m["id"], name=m["name"], clip=m["clip"], rootClip=m["root_clip"], created=m["created"],
-                 text=m["text"], seconds=m["seconds"], seed=m["seed"], prompt=m["prompt"]))
+                 text=m["text"], seconds=m["seconds"], seed=m["seed"], prompt=m["prompt"],
+                 referenceClips=json.loads(m["sources"]) if m["sources"] else ([m["sentence"]] if m["sentence"] else []),
+                 referenceFull=_reference_full(m)))
     return out
 
 
@@ -221,7 +244,7 @@ def resolve(voice, mood):
         r = db.execute(
             "SELECT m.clip, c.text, v.lang FROM voices v "
             "JOIN moods b ON b.voice = v.id AND b.id = 'base' AND b.clip IS NOT NULL "
-            "JOIN moods m ON m.voice = v.id AND m.id = ? JOIN clips c ON c.id = m.clip WHERE v.id = ?",
+            "JOIN moods m ON m.voice = v.id AND m.id = ? JOIN speech_clips c ON c.id = m.clip WHERE v.id = ?",
             (mood, voice)).fetchone()
     return (r["clip"], r["text"], r["lang"]) if r else None
 
@@ -268,6 +291,7 @@ def delete_voice(id):
     with tx() as db:
         _voice_kind(db, id)
         files = _audio_ids(db, "r.voice = ?", "c.voice = ?", (id,))
+        files += [r[0] for r in db.execute("SELECT id FROM combined_references WHERE voice = ?", (id,))]
         db.execute("DELETE FROM voices WHERE id = ?", (id,))
     _unlink(files)
 
@@ -308,11 +332,98 @@ def update_mood(voice, mood, name=None, clip=None):
             db.execute("UPDATE moods SET clip = ?, root_clip = ? WHERE voice = ? AND id = ?", (clip, root, voice, mood))
 
 
+def _reference_duration(clip, combined_seconds):
+    if combined_seconds is not None:
+        return combined_seconds
+    return sf.info(audio(clip)).duration if clip else 0
+
+
+def _reference_full(row):
+    try:
+        return _reference_duration(row["sentence"], row["seconds"] if row["sources"] else None) >= REFERENCE_LIMIT
+    except (OSError, sf.LibsndfileError):
+        return False
+
+
+def select_reference_clip(voice, mood, clip, selected):
+    """Publish the new selection only after its audio is ready."""
+    try:
+        with ExitStack() as rollback:
+            with tx() as db:
+                if _voice_kind(db, voice) != "recorded":
+                    raise Invalid("Only recorded voices can select recording excerpts.")
+                current = db.execute(
+                    """SELECT m.clip, refs.sources, refs.seconds
+                       FROM moods m LEFT JOIN combined_references refs ON refs.id = m.clip
+                       WHERE m.voice = ? AND m.id = ?""", (voice, mood)
+                ).fetchone()
+                if current is None:
+                    raise NotFound("No such mood.")
+                ids = json.loads(current["sources"] or "[]")
+                if not ids and current["clip"]:
+                    ids = [current["clip"]]
+                if selected == (clip in ids):
+                    return
+                if selected:
+                    if not db.execute("SELECT 1 FROM clips WHERE id = ? AND voice = ? AND mood = ?",
+                                      (clip, voice, mood)).fetchone():
+                        raise Invalid("That excerpt isn't usable in this mood.")
+                    if _reference_duration(current["clip"], current["seconds"]) >= REFERENCE_LIMIT:
+                        raise Invalid("You have at least 15 seconds selected. Remove a clip to add another.")
+                    sf.info(audio(clip))  # Validate the file even if it becomes a single-clip reference.
+                    ids.append(clip)
+                else:
+                    ids.remove(clip)
+
+                reference = next(iter(ids), None)
+                if len(ids) > 1:
+                    reference = _save_combined_reference(db, voice, mood, ids, rollback)
+                db.execute("UPDATE moods SET clip = ? WHERE voice = ? AND id = ?", (reference, voice, mood))
+            rollback.pop_all()  # The database now owns the new audio file.
+    except (OSError, sf.LibsndfileError) as exc:
+        raise Invalid("Couldn't read or combine the selected audio.") from exc
+
+
+def _save_combined_reference(db, voice, mood, selected, rollback):
+    # Use the same cache key and audio assembly for every selection of these clips.
+    ids = sorted(selected)
+    sources = json.dumps(ids)
+    saved = db.execute(
+        "SELECT id FROM combined_references WHERE voice = ? AND mood = ? AND sources = ?",
+        (voice, mood, sources)
+    ).fetchone()
+    if saved:
+        return saved["id"]
+
+    reference = new_id()
+    path = audio(reference)
+    rollback.callback(path.unlink, missing_ok=True)
+    seconds = _write_combined_audio(path, ids)
+    transcripts = [db.execute("SELECT text FROM sentences WHERE id = ?", (id,)).fetchone()[0] for id in ids]
+    db.execute(
+        "INSERT INTO combined_references (id, voice, mood, sources, text, seconds) VALUES (?, ?, ?, ?, ?, ?)",
+        (reference, voice, mood, sources, " ".join(transcripts), seconds)
+    )
+    return reference
+
+
+def _write_combined_audio(path, ids):
+    with sf.SoundFile(path, "w", samplerate=24000, channels=1, subtype="PCM_16") as wav:
+        silence = bytes(round(REFERENCE_GAP * wav.samplerate) * 2)  # PCM_16 uses two bytes per sample
+        for index, source in enumerate(ids):
+            if index:
+                wav.buffer_write(silence, dtype="int16")
+            with sf.SoundFile(audio(source)) as part:
+                wav.buffer_write(part.buffer_read(part.frames, dtype="int16"), dtype="int16")
+        return wav.frames / wav.samplerate
+
+
 def delete_mood(voice, mood):
     if mood == "base":
         raise Invalid("The base voice is the voice itself. Delete the voice instead.")
     with tx() as db:
         files = _audio_ids(db, "r.voice = ? AND r.mood = ?", "c.voice = ? AND c.mood = ?", (voice, mood))
+        files += [r[0] for r in db.execute("SELECT id FROM combined_references WHERE voice = ? AND mood = ?", (voice, mood))]
         if not db.execute("DELETE FROM moods WHERE voice = ? AND id = ?", (voice, mood)).rowcount:
             raise NotFound("No such mood.")
     _unlink(files)
@@ -443,6 +554,36 @@ def add_recording(voice, mood, source, name, seconds, *, voice_name="", lang="en
     return voice, id
 
 
+def read_excerpt(recording, start, end, previous_end):
+    """Read detected speech with a little room before and after it."""
+    rate = recording.samplerate
+    first = min(recording.frames, int(max(0, previous_end, start - 0.15) * rate))
+    last = min(recording.frames, int((end + 0.25) * rate))
+    recording.seek(first)
+    return recording.read(max(0, last - first), dtype="float32")
+
+
+def _restore_recording_excerpts(db):
+    """Cut previously excluded excerpts using the timestamps already in the library."""
+    rows = db.execute(
+        """WITH excerpts AS (
+               SELECT s.*, LAG(s.end, 1, 0) OVER (PARTITION BY s.recording ORDER BY s.idx) AS previous_end
+               FROM sentences s JOIN recordings r ON r.id = s.recording
+               WHERE r.status = 'ready'
+           )
+           SELECT id, recording, text, start, end, previous_end FROM excerpts
+           WHERE NOT usable AND end > start"""
+    ).fetchall()
+    for row in rows:
+        if not any(char.isalnum() for char in row["text"]) or not audio(row["recording"]).is_file():
+            continue
+        with sf.SoundFile(audio(row["recording"])) as recording:
+            excerpt = read_excerpt(recording, row["start"], row["end"], row["previous_end"])
+            if len(excerpt):
+                sf.write(audio(row["id"]), excerpt, recording.samplerate)
+                db.execute("UPDATE sentences SET usable = 1 WHERE id = ?", (row["id"],))
+
+
 def recording_job(id):
     with tx() as db:
         r = db.execute("SELECT c.voice, c.mood, v.lang FROM recordings c JOIN voices v ON v.id = c.voice "
@@ -472,8 +613,10 @@ def delete_recording(id):
         r = db.execute("SELECT voice FROM recordings WHERE id = ?", (id,)).fetchone()
         if not r:
             raise NotFound("No such recording.")
-        if db.execute("SELECT 1 FROM moods m JOIN sentences s ON s.id = m.clip WHERE s.recording = ?",
-                      (id,)).fetchone():
+        if db.execute("SELECT 1 FROM moods m JOIN sentences s ON s.id = m.clip WHERE s.recording = ? "
+                      "UNION ALL SELECT 1 FROM moods m JOIN combined_references refs ON refs.id = m.clip "
+                      "JOIN json_each(refs.sources) source JOIN sentences s ON s.id = source.value WHERE s.recording = ?",
+                      (id, id)).fetchone():
             raise Invalid("A mood uses a sentence from this recording. Choose another clip first.")
         files = [id] + [s[0] for s in db.execute("SELECT id FROM sentences WHERE recording = ? AND usable", (id,))]
         db.execute("DELETE FROM recordings WHERE id = ?", (id,))

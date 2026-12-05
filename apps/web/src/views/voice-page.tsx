@@ -3,7 +3,7 @@ import { Link, useNavigate } from "@tanstack/react-router"
 import { Pencil, Plus } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
-import { baseOf, needsRecast, type Voice } from "@/api/types"
+import { baseOf, referenceClipsOf, needsRecast, type Voice } from "@/api/types"
 import { Monogram, RecastBadge, SourceBadge } from "@/components/shared"
 import { count } from "@/lib/utils"
 import { UseItDialog } from "./use-it"
@@ -31,10 +31,15 @@ export function VoicePage({ voice }: { voice: Voice }) {
   const [naming, setNaming] = React.useState(false)
   const base = baseOf(voice)
   const moods = voice.moods.filter((m) => m.id !== "base")
-  // Recorded: the recording the base clip was cut from.
-  const recording = voice.recordings.find((r) =>
-    r.sentences.some((s) => s.id === base.clip)
-  )
+  const recordingNames = [
+    ...new Set(
+      referenceClipsOf(base).flatMap(
+        (id) =>
+          voice.recordings.find((r) => r.sentences.some((s) => s.id === id))
+            ?.name ?? []
+      )
+    ),
+  ]
 
   return (
     <div className="flex flex-col gap-10 max-lg:pb-28">
@@ -79,20 +84,24 @@ export function VoicePage({ voice }: { voice: Voice }) {
             {voice.kind === "recorded" ? (
               <>
                 <p className="text-2xl leading-snug font-medium tracking-tight sm:text-3xl">
-                  “{base.text}”
+                  {base.text ? `“${base.text}”` : "No reference selected."}
                 </p>
-                <dl className="flex flex-row flex-wrap gap-x-10 gap-y-3 text-sm">
-                  <div>
-                    <dt className="text-xs text-muted-foreground">Recording</dt>
-                    <dd className="mt-0.5">{recording?.name}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-xs text-muted-foreground">
-                      Transcribed by
-                    </dt>
-                    <dd className="mt-0.5">Whisper</dd>
-                  </div>
-                </dl>
+                {recordingNames.length > 0 && (
+                  <dl className="flex flex-row flex-wrap gap-x-10 gap-y-3 text-sm">
+                    <div>
+                      <dt className="text-xs text-muted-foreground">
+                        {recordingNames.length > 1 ? "Recordings" : "Recording"}
+                      </dt>
+                      <dd className="mt-0.5">{recordingNames.join(", ")}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-muted-foreground">
+                        Transcribed by
+                      </dt>
+                      <dd className="mt-0.5">Whisper</dd>
+                    </div>
+                  </dl>
+                )}
               </>
             ) : (
               <p className="text-2xl leading-snug font-medium tracking-tight sm:text-3xl">
