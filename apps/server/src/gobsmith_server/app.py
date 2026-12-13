@@ -8,6 +8,7 @@ everything else is the built React app, when there is one (`npm run build`).
 """
 import asyncio, io, os, re, subprocess, tempfile, threading, time
 from pathlib import Path
+from uuid import uuid4
 
 import numpy as np
 import soundfile as sf
@@ -271,7 +272,8 @@ async def speech(r: SpeechReq):
 
     loop, queue, cancelled = asyncio.get_running_loop(), asyncio.Queue(), threading.Event()
     put = lambda item: loop.call_soon_threadsafe(queue.put_nowait, item)
-    job = engine.gpu.submit(engine.speak, *found, parts, r.speed, put, cancelled)
+    trace = (uuid4().hex, r.voice) if engine.SPEECH_DEBUG else None
+    job = engine.gpu.submit(engine.speak, *found, parts, r.speed, put, cancelled, trace=trace)
     job.add_done_callback(lambda f: put(f.exception() or StopAsyncIteration()))
 
     async def stream():
