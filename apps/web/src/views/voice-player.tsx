@@ -1,7 +1,16 @@
 import * as React from "react"
-import { AudioLines, ChevronUp, Loader2, Pause, Play, Save } from "lucide-react"
+import {
+  AudioLines,
+  ChevronUp,
+  Download,
+  Loader2,
+  Pause,
+  Play,
+  Save,
+} from "lucide-react"
 import { cn } from "cn"
 import { Button } from "@/components/ui/button"
+import { LoadingButton } from "@/components/loading-button"
 import { Textarea } from "@/components/ui/textarea"
 import type { Mood } from "@/api/types"
 import { useClip, PlayerPlayButton, PlayerScrubber } from "@/components/player"
@@ -24,6 +33,7 @@ export function PlayerPanel({ line }: { line: Line }) {
       <div className="flex flex-row items-center gap-3">
         <PlayButton line={line} />
         <Scrubber line={line} className="min-w-0 flex-1" />
+        <DownloadButton line={line} />
       </div>
       <LineError line={line} />
       <Tracks line={line} />
@@ -53,18 +63,20 @@ export function PlayerBar({ line }: { line: Line }) {
           </span>
           <Scrubber line={line} className="w-full" />
         </div>
-        <Button
-          size="icon"
-          variant="ghost"
-          className="rounded-full"
-          aria-label={open ? "Hide voice samples" : "Show voice samples"}
-          aria-expanded={open}
-          onClick={() => setOpen((o) => !o)}
-        >
-          <ChevronUp
-            className={cn("transition-transform", open && "rotate-180")}
-          />
-        </Button>
+        <div className="flex items-center gap-1">
+          <DownloadButton line={line} />
+          <Button
+            size="icon"
+            variant="ghost"
+            aria-label={open ? "Hide voice samples" : "Show voice samples"}
+            aria-expanded={open}
+            onClick={() => setOpen((o) => !o)}
+          >
+            <ChevronUp
+              className={cn("transition-transform", open && "rotate-180")}
+            />
+          </Button>
+        </div>
       </div>
     </div>
   )
@@ -136,6 +148,30 @@ function Scrubber({ line, className }: { line: Line; className?: string }) {
       onPlay={line.text.trim() && !line.busy ? line.play : undefined}
       className={className}
     />
+  )
+}
+
+/** Save the current mood's line, speaking it first if it hasn't been. */
+function DownloadButton({ line }: { line: Line }) {
+  const [downloading, setDownloading] = React.useState(false)
+  return (
+    <LoadingButton
+      size="icon"
+      variant="ghost"
+      aria-label={`Download ${line.mood.name}`}
+      isLoading={downloading}
+      disabled={!line.text.trim() || line.busy}
+      onClick={async () => {
+        setDownloading(true)
+        try {
+          await line.download()
+        } finally {
+          setDownloading(false)
+        }
+      }}
+    >
+      <Download />
+    </LoadingButton>
   )
 }
 

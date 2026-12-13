@@ -55,6 +55,7 @@ curl http://localhost:8790/v1/audio/speech -H 'content-type: application/json' \
 - `response_format` is `mp3` (default), `wav` or `pcm` (24 kHz mono 16-bit). Audio streams as it's generated: the first sound arrives in about 0.6 s.
 - Each sentence is generated separately, with a seed taken from its text, so the voice doesn't drift and the same sentence always sounds the same.
 - Set `GOBSMITH_API_KEY` to require `Authorization: Bearer <key>` on `/v1`.
+- Start the server with `GOBSMITH_SPEECH_DEBUG=1` to log each generated sentence. Look for `speech start` and `speech end` in the server output. The request ID groups sentences, and the logs include the voice, reference clip, seed, generated audio duration, first chunk timing, and generation status. This is off by default because it logs the actual spoken text.
 
 ## Data
 

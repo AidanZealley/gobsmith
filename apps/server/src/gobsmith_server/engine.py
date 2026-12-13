@@ -4,7 +4,7 @@ Qwen3-TTS VoiceDesign makes takes from a prompt; Qwen3-TTS Base clones a clip to
 recordings so they can be cut into sentences. The clone model ignores text instructions, so a voice can only be
 steered by its clips: that's why moods are clips.
 """
-import time, zlib
+import logging, os, time, zlib
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -25,6 +25,8 @@ MODELS = {
 LANGS = {"en": "english", "zh": "chinese", "de": "german", "fr": "french", "es": "spanish", "it": "italian",
          "pt": "portuguese", "ru": "russian", "ja": "japanese", "ko": "korean"}
 STREAM_INTERVAL_S = 0.32  # audio chunk length while streaming; the research measured ~0.55 s to first audio
+SPEECH_DEBUG = os.environ.get("GOBSMITH_SPEECH_DEBUG") == "1"
+speech_log = logging.getLogger("uvicorn.gobsmith.speech")
 
 gpu = ThreadPoolExecutor(max_workers=1)  # the single owner of the GPU
 _models: dict = {}
@@ -154,17 +156,40 @@ ENDS = (".", "!", "?", "…")
 
 # ---------- speech ----------
 
-def speak(clip, ref_text, lang, sentences, speed, emit, cancelled):
+def speak(clip, ref_text, lang, sentences, speed, emit, cancelled, *, trace=None):
     """GPU thread: stream each sentence's audio to `emit`. The seed comes from the sentence, so it replays identically."""
-    m = _model("clone")
-    for sentence in sentences:
-        mx.random.seed(zlib.crc32(sentence.encode()))
-        for r in m.generate(sentence, ref_audio=str(store.audio(clip)), ref_text=ref_text,
-                            lang_code=LANGS.get(lang, "auto"), speed=speed, stream=True,
-                            streaming_interval=STREAM_INTERVAL_S):
-            if cancelled.is_set():
-                return
-            emit(np.array(r.audio.astype(mx.float32)))
+    for index, sentence in enumerate(sentences, 1):
+        if cancelled.is_set():
+            return
+        seed = zlib.crc32(sentence.encode())
+        if trace:
+            request_id, voice = trace
+            speech_log.info("speech start request=%s sentence=%d voice=%s reference=%s seed=%d text=%r",
+                            request_id, index, voice, clip, seed, sentence)
+            started = time.perf_counter()
+            first_chunk_ms = None
+            samples = 0
+        status = "failed"
+        try:
+            m = _model("clone")
+            mx.random.seed(seed)
+            for r in m.generate(sentence, ref_audio=str(store.audio(clip)), ref_text=ref_text,
+                                lang_code=LANGS.get(lang, "auto"), speed=speed, stream=True,
+                                streaming_interval=STREAM_INTERVAL_S):
+                if cancelled.is_set():
+                    break
+                audio = np.array(r.audio.astype(mx.float32))
+                if trace:
+                    if first_chunk_ms is None:
+                        first_chunk_ms = round((time.perf_counter() - started) * 1000)
+                    samples += audio.size
+                emit(audio)
+            status = "cancelled" if cancelled.is_set() else "completed"
+        finally:
+            if trace:
+                speech_log.info("speech end request=%s sentence=%d status=%s audio_s=%.3f first_chunk_ms=%s total_ms=%d",
+                                request_id, index, status, samples / SR, first_chunk_ms,
+                                round((time.perf_counter() - started) * 1000))
 
 
 def warm_up():

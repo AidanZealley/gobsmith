@@ -8,7 +8,7 @@
     "setup": "npm install && uv sync --project apps/server",
     "dev": "concurrently -k -n web,server -c cyan,magenta \"npm:dev:web\" \"npm:dev:server\"",
     "dev:web": "npm run dev -w apps/web",
-    "dev:server": "uv run --project apps/server gobsmith-server",
+    "dev:server": "if [ -f .env ]; then set -- --env-file .env; fi; uv run \"$@\" --project apps/server gobsmith-server",
     "build": "npm run build -w apps/web",
     "start": "npm run build && npm run dev:server",
     "lint": "npm run lint -w apps/web",
