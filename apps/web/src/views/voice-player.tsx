@@ -55,7 +55,7 @@ export function PlayerBar({ line }: { line: Line }) {
           </div>
         </div>
       )}
-      <div className="mx-auto grid max-w-2xl grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-4 px-4 py-3">
+      <div className="mx-auto grid max-w-2xl grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-4 px-4 py-3">
         <PlayButton line={line} />
         <div className="flex min-w-0 flex-col items-center gap-1">
           <span className="max-w-full truncate text-sm font-medium">
@@ -63,19 +63,20 @@ export function PlayerBar({ line }: { line: Line }) {
           </span>
           <Scrubber line={line} className="w-full" />
         </div>
-        <DownloadButton line={line} />
-        <Button
-          size="icon"
-          variant="ghost"
-          className="rounded-full"
-          aria-label={open ? "Hide voice samples" : "Show voice samples"}
-          aria-expanded={open}
-          onClick={() => setOpen((o) => !o)}
-        >
-          <ChevronUp
-            className={cn("transition-transform", open && "rotate-180")}
-          />
-        </Button>
+        <div className="flex items-center gap-1">
+          <DownloadButton line={line} />
+          <Button
+            size="icon"
+            variant="ghost"
+            aria-label={open ? "Hide voice samples" : "Show voice samples"}
+            aria-expanded={open}
+            onClick={() => setOpen((o) => !o)}
+          >
+            <ChevronUp
+              className={cn("transition-transform", open && "rotate-180")}
+            />
+          </Button>
+        </div>
       </div>
     </div>
   )
@@ -157,7 +158,6 @@ function DownloadButton({ line }: { line: Line }) {
     <LoadingButton
       size="icon"
       variant="ghost"
-      className="rounded-full"
       aria-label={`Download ${line.mood.name}`}
       isLoading={downloading}
       disabled={!line.text.trim() || line.busy}
