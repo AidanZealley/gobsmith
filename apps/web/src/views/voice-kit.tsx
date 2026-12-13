@@ -42,6 +42,15 @@ export function useLine(voice: VoiceSummary) {
     src: srcFor(mood),
     seconds: samples.secondsFor(mood),
     play: () => void play(mood),
+    /** Save the current mood's line as a wav, speaking it first if need be. */
+    async download() {
+      const line = await samples.speakMood(mood)
+      if (!line) return
+      const a = document.createElement("a")
+      a.href = line.src
+      a.download = `${voice.name} - ${mood.name}.wav`.replaceAll("/", "-")
+      a.click()
+    },
     playMood(m: Mood) {
       setMoodId(m.id)
       void play(m)
@@ -69,9 +78,10 @@ function useSamples(voice: VoiceSummary, text: string) {
   const moods = voice.moods.filter((m) => m.clip)
   const key = (m: Mood) => `${m.id}\n${m.clip}\n${voice.lang}\n${text.trim()}`
 
-  const play = async (m: Mood) => {
+  /** The mood's line, asking the server for it the first time. */
+  const speakMood = async (m: Mood): Promise<Spoken | undefined> => {
     const done = spoken.get(key(m))
-    if (done) return player.toggle(done.src)
+    if (done) return done
     const signal = lifetime.current?.signal
     if (!signal || signal.aborted || busy || !m.clip || !text.trim()) return
     setBusy(true)
@@ -83,12 +93,17 @@ function useSamples(voice: VoiceSummary, text: string) {
         once: true,
       })
       setSpoken((s) => new Map(s).set(key(m), line))
-      player.toggle(line.src)
+      return line
     } catch (e) {
       if (!signal.aborted) setError(e instanceof Error ? e.message : String(e))
     } finally {
       if (!signal.aborted) setBusy(false)
     }
+  }
+
+  const play = async (m: Mood) => {
+    const line = await speakMood(m)
+    if (line) player.toggle(line.src)
   }
 
   return {
@@ -98,6 +113,7 @@ function useSamples(voice: VoiceSummary, text: string) {
     busy,
     error,
     play,
+    speakMood,
   }
 }
 export type Line = ReturnType<typeof useLine>

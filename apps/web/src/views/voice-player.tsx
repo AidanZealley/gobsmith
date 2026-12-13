@@ -10,6 +10,7 @@ import {
 } from "lucide-react"
 import { cn } from "cn"
 import { Button } from "@/components/ui/button"
+import { LoadingButton } from "@/components/loading-button"
 import { Textarea } from "@/components/ui/textarea"
 import type { Mood } from "@/api/types"
 import { useClip, PlayerPlayButton, PlayerScrubber } from "@/components/player"
@@ -149,29 +150,28 @@ function Scrubber({ line, className }: { line: Line; className?: string }) {
   )
 }
 
-/** Save the current mood's line as a wav, once it has been spoken. */
+/** Save the current mood's line, speaking it first if it hasn't been. */
 function DownloadButton({ line }: { line: Line }) {
-  const props = {
-    size: "icon",
-    variant: "ghost",
-    className: "rounded-full",
-    "aria-label": `Download ${line.mood.name}`,
-  } as const
-  if (!line.src)
-    return (
-      <Button {...props} disabled title="Play it first to download">
-        <Download />
-      </Button>
-    )
-  const filename = `${line.voice.name} - ${line.mood.name}.wav`
+  const [downloading, setDownloading] = React.useState(false)
   return (
-    <Button
-      {...props}
-      nativeButton={false}
-      render={<a href={line.src} download={filename.replaceAll("/", "-")} />}
+    <LoadingButton
+      size="icon"
+      variant="ghost"
+      className="rounded-full"
+      aria-label={`Download ${line.mood.name}`}
+      isLoading={downloading}
+      disabled={!line.text.trim() || line.busy}
+      onClick={async () => {
+        setDownloading(true)
+        try {
+          await line.download()
+        } finally {
+          setDownloading(false)
+        }
+      }}
     >
       <Download />
-    </Button>
+    </LoadingButton>
   )
 }
 
