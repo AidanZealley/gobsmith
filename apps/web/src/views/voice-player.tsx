@@ -1,5 +1,13 @@
 import * as React from "react"
-import { AudioLines, ChevronUp, Loader2, Pause, Play, Save } from "lucide-react"
+import {
+  AudioLines,
+  ChevronUp,
+  Download,
+  Loader2,
+  Pause,
+  Play,
+  Save,
+} from "lucide-react"
 import { cn } from "cn"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
@@ -24,6 +32,7 @@ export function PlayerPanel({ line }: { line: Line }) {
       <div className="flex flex-row items-center gap-3">
         <PlayButton line={line} />
         <Scrubber line={line} className="min-w-0 flex-1" />
+        <DownloadButton line={line} />
       </div>
       <LineError line={line} />
       <Tracks line={line} />
@@ -45,7 +54,7 @@ export function PlayerBar({ line }: { line: Line }) {
           </div>
         </div>
       )}
-      <div className="mx-auto grid max-w-2xl grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-4 px-4 py-3">
+      <div className="mx-auto grid max-w-2xl grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-4 px-4 py-3">
         <PlayButton line={line} />
         <div className="flex min-w-0 flex-col items-center gap-1">
           <span className="max-w-full truncate text-sm font-medium">
@@ -53,6 +62,7 @@ export function PlayerBar({ line }: { line: Line }) {
           </span>
           <Scrubber line={line} className="w-full" />
         </div>
+        <DownloadButton line={line} />
         <Button
           size="icon"
           variant="ghost"
@@ -136,6 +146,32 @@ function Scrubber({ line, className }: { line: Line; className?: string }) {
       onPlay={line.text.trim() && !line.busy ? line.play : undefined}
       className={className}
     />
+  )
+}
+
+/** Save the current mood's line as a wav, once it has been spoken. */
+function DownloadButton({ line }: { line: Line }) {
+  const props = {
+    size: "icon",
+    variant: "ghost",
+    className: "rounded-full",
+    "aria-label": `Download ${line.mood.name}`,
+  } as const
+  if (!line.src)
+    return (
+      <Button {...props} disabled title="Play it first to download">
+        <Download />
+      </Button>
+    )
+  const filename = `${line.voice.name} - ${line.mood.name}.wav`
+  return (
+    <Button
+      {...props}
+      nativeButton={false}
+      render={<a href={line.src} download={filename.replaceAll("/", "-")} />}
+    >
+      <Download />
+    </Button>
   )
 }
 
