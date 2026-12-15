@@ -12,13 +12,15 @@ has a clip, and only then do apps see it (`/v1`).
 Takes and recordings carry a status: `pending` while the GPU works on them, then `ready` or `failed`. A restart drops
 in-flight work, so `init()` marks anything still pending as failed, ready to retry.
 """
-import json, os, random, re, secrets, sqlite3, string, time, uuid
+import json, os, random, re, secrets, sqlite3, string, sys, time, uuid
 from contextlib import ExitStack, contextmanager
 from pathlib import Path
 
 import soundfile as sf
 
-DATA = Path(os.environ.get("GOBSMITH_DATA") or Path.home() / "Library/Application Support/Gobsmith")
+DATA = Path(os.environ.get("GOBSMITH_DATA") or (
+    Path.home() / "Library/Application Support/Gobsmith" if sys.platform == "darwin"
+    else Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share") / "gobsmith"))
 AUDIO = DATA / "audio"
 REFERENCE_LIMIT = 15
 REFERENCE_GAP = 0.15

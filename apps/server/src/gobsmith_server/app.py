@@ -336,7 +336,7 @@ def main():
     store.init()
     engine.gpu.submit(engine.warm_up)
     host, port = os.environ.get("HOST", "0.0.0.0"), int(os.environ.get("PORT", 8790))
-    print(f"Gobsmith server on http://{host}:{port}, data in {store.DATA}", flush=True)
+    print(f"Gobsmith server on http://{host}:{port}, data in {store.DATA}, models on {engine.device()}", flush=True)
     uvicorn.run(app, host=host, port=port, log_level="warning")
 
 
