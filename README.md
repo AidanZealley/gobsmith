@@ -1,6 +1,6 @@
 # Gobsmith
 
-Self-hosted voice design: describe or record a voice, keep it as reference clips, have it read anything. Qwen3-TTS through [mlx-audio](https://github.com/Blaizzy/mlx-audio), so it needs an Apple Silicon Mac.
+Self-hosted voice design: describe or record a voice, keep it as reference clips, have it read anything. Qwen3-TTS through [mlx-audio](https://github.com/Blaizzy/mlx-audio), so it needs an Apple Silicon Mac or a Linux x86 machine with an NVIDIA GPU.
 
 ```
 apps/web      React app (Vite, React 19, Tailwind 4, shadcn, TanStack Router + Query). Designs and records voices.
@@ -25,6 +25,26 @@ npm start       # or: build the app, and the server serves it and the APIs on :8
 - Server tests: `uv run --project apps/server python -m unittest discover apps/server/tests`. They stub out the models.
 
 The first run downloads about 7 GB of model weights into the Hugging Face cache (`~/.cache/huggingface`). Start-up then loads and warms both TTS models, which takes 10–20 s.
+
+## Run on Linux with an NVIDIA GPU
+
+The same server runs on MLX's CUDA backend. On Linux x86, `npm run setup` installs MLX's CUDA build and the CUDA
+libraries as Python packages, so the machine needs only the NVIDIA driver (550 or later), glibc 2.35 or later (Ubuntu
+22.04+, Debian 13+) and a Turing (RTX 20xx) or newer GPU. Check the GPU is visible before starting:
+
+```sh
+nvidia-smi
+uv run --project apps/server python -c "import mlx.core as mx; print(mx.cuda.is_available())"  # True
+```
+
+The start-up line says where the models run (`models on CUDA`). Data lives in `~/.local/share/gobsmith`
+(`$XDG_DATA_HOME/gobsmith`) unless `GOBSMITH_DATA` is set.
+
+- The two TTS models are about 3 GB each in memory, and Whisper adds 1.6 GB on the first recording. An 8 GB card holds
+  the TTS models, but cutting a recording may push it over.
+- `GOBSMITH_SPEECH_DEBUG=1` logs each sentence's `first_chunk_ms`, `audio_s` and `total_ms`. Use them to compare the GPU
+  with a Mac. `total_ms` above `audio_s` × 1000 means speech plays faster than the GPU can generate it, so it stutters.
+- Sound effects need Stability AI's MLX runner, which is set up for Macs only.
 
 ## Enable sound-effect generation
 

@@ -33,6 +33,15 @@ _models: dict = {}
 _embeddings: dict = {}  # clip id -> speaker embedding; clip files never change
 
 
+def device():
+    """Where the models run, for the start-up line, so a missing GPU driver doesn't pass as a slow server."""
+    if mx.metal.is_available():
+        return "Metal"
+    if mx.cuda.is_available():
+        return "CUDA"
+    return "the CPU (no Metal or CUDA GPU found, so generation will be very slow)"
+
+
 def _model(kind):
     if kind not in _models:
         if kind == "asr":
